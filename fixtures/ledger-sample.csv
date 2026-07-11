@@ -1,0 +1,7 @@
+external_ref,type,amount,currency,timestamp
+ch_test_1,payment,20.00,usd,2024-07-12T00:00:00Z
+ch_dup_1,payment,50.00,usd,2024-07-11
+ch_dup_1,payment,50.00,usd,2024-07-11
+ch_amount_1,payment,90.00,usd,2024-07-11
+ch_ccy_1,payment,50.00,usd,2024-07-11
+re_test_1,refund,5.00,usd,2024-07-11

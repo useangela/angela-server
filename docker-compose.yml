@@ -1,0 +1,38 @@
+# Free-shims local stack. Supabase runs separately via the Supabase CLI
+# (`supabase start`); this compose brings up ElasticMQ + the node runners.
+# The runners reach Supabase on the host via host.docker.internal.
+services:
+  elasticmq:
+    image: softwaremill/elasticmq-native:1.6.11
+    ports:
+      - "9324:9324" # SQS API
+      - "9325:9325" # web UI / stats
+    volumes:
+      - ./elasticmq/elasticmq.conf:/opt/elasticmq.conf
+
+  webhook-ingest:
+    build: .
+    command: ["pnpm", "--filter", "@fin/webhook-ingest", "start"]
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      SQS_ENDPOINT: http://elasticmq:9324
+      SUPABASE_URL: http://host.docker.internal:54321
+      WEBHOOK_PORT: "3000"
+    depends_on:
+      - elasticmq
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  normalize-event:
+    build: .
+    command: ["pnpm", "--filter", "@fin/normalize-event", "start"]
+    env_file: .env
+    environment:
+      SQS_ENDPOINT: http://elasticmq:9324
+      SUPABASE_URL: http://host.docker.internal:54321
+    depends_on:
+      - elasticmq
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

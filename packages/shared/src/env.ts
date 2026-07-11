@@ -1,0 +1,52 @@
+import { z } from "zod";
+
+// One schema for every runner. Most fields are optional because each runner
+// only needs a subset; call assertEnv(...) in a handler to fail fast on the
+// vars it actually requires.
+const EnvSchema = z.object({
+  WORKSPACE_ID: z.string().uuid().default("00000000-0000-0000-0000-000000000001"),
+
+  SUPABASE_URL: z.string().url().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+
+  AWS_REGION: z.string().default("us-east-1"),
+  AWS_ACCESS_KEY_ID: z.string().default("test"),
+  AWS_SECRET_ACCESS_KEY: z.string().default("test"),
+  SQS_ENDPOINT: z.string().url().optional(),
+  NORMALIZE_QUEUE_URL: z.string().optional(),
+
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  WEBHOOK_SKIP_SIGNATURE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+
+  RECONCILE_CRON: z.string().default("0 * * * *"),
+  RECONCILE_LOOKBACK_MINUTES: z.coerce.number().int().positive().default(10080),
+  RECONCILE_GRACE_PERIOD_HOURS: z.coerce.number().int().positive().default(26),
+
+  SLACK_WEBHOOK_URL: z.string().url().optional(),
+  LEDGER_BUCKET: z.string().default("ledger-uploads"),
+
+  WEBHOOK_PORT: z.coerce.number().int().positive().default(3000),
+  LEDGER_IMPORT_PORT: z.coerce.number().int().positive().default(3001),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+let cached: Env | undefined;
+
+export function getEnv(): Env {
+  if (!cached) cached = EnvSchema.parse(process.env);
+  return cached;
+}
+
+// Fail fast with a clear message if a required var is missing/blank.
+export function assertEnv<K extends keyof Env>(keys: K[]): Pick<Env, K> {
+  const env = getEnv();
+  const missing = keys.filter((k) => env[k] === undefined || env[k] === "");
+  if (missing.length > 0) {
+    throw new Error(`Missing required env var(s): ${missing.join(", ")}`);
+  }
+  return env;
+}
