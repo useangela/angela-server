@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@fin/shared':
+        specifier: workspace:*
+        version: link:packages/shared
       '@types/aws-lambda':
         specifier: ^8.10.145
         version: 8.10.162

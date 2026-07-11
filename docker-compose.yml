@@ -36,3 +36,24 @@ services:
       - elasticmq
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  ledger-import:
+    build: .
+    command: ["pnpm", "--filter", "@fin/ledger-import", "start"]
+    ports:
+      - "3001:3001"
+    env_file: .env
+    environment:
+      SUPABASE_URL: http://host.docker.internal:54321
+      LEDGER_IMPORT_PORT: "3001"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  reconcile:
+    build: .
+    command: ["pnpm", "--filter", "@fin/reconcile", "start"]
+    env_file: .env
+    environment:
+      SUPABASE_URL: http://host.docker.internal:54321
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

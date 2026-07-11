@@ -2,7 +2,7 @@
 # Supabase runs via its own CLI Docker stack; ElasticMQ + node runners via
 # docker-compose. `make up` brings up everything.
 
-.PHONY: help install db-start db-reset db-stop infra up down logs dev test typecheck seed-webhook
+.PHONY: help install db-start db-reset db-stop infra up down logs dev test typecheck seed-webhook import-ledger reconcile-once
 
 help:
 	@echo "Targets:"
@@ -58,3 +58,11 @@ seed-webhook:
 	curl -s -X POST http://localhost:3000/webhooks/stripe \
 		-H "content-type: application/json" \
 		--data-binary @fixtures/stripe-charge-succeeded.json | jq . || true
+
+# Upload the sample ledger CSV to Storage and trigger ledger-import.
+import-ledger:
+	pnpm tsx scripts/upload-ledger.ts fixtures/ledger-sample.csv
+
+# Run one reconciliation pass immediately (bypasses the cron).
+reconcile-once:
+	pnpm --filter @fin/reconcile once

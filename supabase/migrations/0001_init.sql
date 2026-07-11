@@ -107,9 +107,11 @@ create table ledger_entries (
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now()
 );
-create unique index uq_ledger_import_row
-  on ledger_entries (workspace_id, import_batch_id, source_row_num)
-  where import_batch_id is not null;      -- idempotent re-import of same file
+-- Idempotent re-import: re-uploading a file (by name) upserts into the same row
+-- slots. In-file duplicates are preserved (distinct source_row_num) so Rule 2
+-- (duplicate_ledger) can still fire. Use a unique filename per import cycle.
+create unique index uq_ledger_file_row
+  on ledger_entries (workspace_id, source_filename, source_row_num);
 create index idx_ledger_match    on ledger_entries (workspace_id, external_ref);
 create index idx_ledger_type_ref on ledger_entries (workspace_id, entry_type, external_ref);
 create trigger trg_ledger_entries_updated
