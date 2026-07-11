@@ -1,0 +1,222 @@
+import { getEnv, getDb } from "@fin/shared";
+import type { FinancialEvent, LedgerEntry } from "@fin/shared";
+import { reconcile } from "./engine.js";
+
+export interface ReconcileResult {
+  runId: string;
+  scannedEvents: number;
+  scannedLedgers: number;
+  created: number;
+  reopened: number;
+  resolved: number;
+}
+
+// Stable per-hour key so a double-fired cron tick can't open two runs.
+function hourBucket(d: Date): string {
+  return d.toISOString().slice(0, 13); // 2026-07-12T14
+}
+
+export async function handler(trigger?: { triggerKey?: string }): Promise<ReconcileResult | null> {
+  const env = getEnv();
+  const db = getDb();
+  const ws = env.WORKSPACE_ID;
+  const now = new Date();
+  const triggerKey = trigger?.triggerKey ?? hourBucket(now);
+  const lookbackStart = new Date(now.getTime() - env.RECONCILE_LOOKBACK_MINUTES * 60_000);
+
+  // Open the run (idempotent per trigger_key).
+  const runIns = await db
+    .from("reconciliation_runs")
+    .insert({
+      workspace_id: ws,
+      status: "running",
+      window_start: lookbackStart.toISOString(),
+      window_end: now.toISOString(),
+      trigger_key: triggerKey,
+    })
+    .select("id")
+    .single();
+  if (runIns.error) {
+    if (runIns.error.code === "23505") {
+      console.log(`[reconcile] run ${triggerKey} already exists — skipping`);
+      return null;
+    }
+    throw new Error(`open run failed: ${runIns.error.message}`);
+  }
+  const runId = runIns.data.id as string;
+
+  try {
+    // Load candidate events (unreconciled OR recent) + all ledger rows.
+    const evRes = await db
+      .from("financial_events")
+      .select("*")
+      .eq("workspace_id", ws)
+      .or(`reconciled_at.is.null,occurred_at.gte.${lookbackStart.toISOString()}`);
+    if (evRes.error) throw new Error(`load events: ${evRes.error.message}`);
+    const events = (evRes.data ?? []) as FinancialEvent[];
+
+    const lgRes = await db.from("ledger_entries").select("*").eq("workspace_id", ws);
+    if (lgRes.error) throw new Error(`load ledgers: ${lgRes.error.message}`);
+    const ledgers = (lgRes.data ?? []) as LedgerEntry[];
+
+    const result = reconcile(events, ledgers, {
+      workspaceId: ws,
+      now,
+      gracePeriodHours: env.RECONCILE_GRACE_PERIOD_HOURS,
+    });
+
+    // Existing incidents drive insert-vs-update-vs-skip decisions.
+    const exRes = await db
+      .from("incidents")
+      .select("id,dedupe_key,status")
+      .eq("workspace_id", ws);
+    if (exRes.error) throw new Error(`load incidents: ${exRes.error.message}`);
+    const existing = new Map<string, { id: string; status: string }>();
+    for (const row of (exRes.data ?? []) as { id: string; dedupe_key: string; status: string }[]) {
+      existing.set(row.dedupe_key, { id: row.id, status: row.status });
+    }
+
+    const seenKeys = new Set(result.incidents.map((i) => i.dedupe_key));
+    let created = 0;
+    let reopened = 0;
+    let resolved = 0;
+
+    const toInsert: Record<string, unknown>[] = [];
+    for (const inc of result.incidents) {
+      const ex = existing.get(inc.dedupe_key);
+      if (!ex) {
+        toInsert.push({
+          workspace_id: ws,
+          type: inc.type,
+          severity: inc.severity,
+          status: "open",
+          financial_event_id: inc.financial_event_id,
+          ledger_entry_id: inc.ledger_entry_id,
+          subject_external_id: inc.subject_external_id,
+          evidence: inc.evidence,
+          dedupe_key: inc.dedupe_key,
+          first_run_id: runId,
+          last_seen_run_id: runId,
+        });
+        created++;
+      } else if (ex.status === "ignored") {
+        continue; // respect a human mute
+      } else {
+        const patch: Record<string, unknown> = {
+          severity: inc.severity,
+          evidence: inc.evidence,
+          last_seen_run_id: runId,
+          financial_event_id: inc.financial_event_id,
+          ledger_entry_id: inc.ledger_entry_id,
+        };
+        if (ex.status === "resolved") {
+          patch.status = "reopened";
+          patch.resolved_at = null;
+          reopened++;
+        }
+        const upd = await db.from("incidents").update(patch).eq("id", ex.id);
+        if (upd.error) throw new Error(`update incident: ${upd.error.message}`);
+      }
+    }
+    if (toInsert.length > 0) {
+      const ins = await db.from("incidents").insert(toInsert);
+      if (ins.error) throw new Error(`insert incidents: ${ins.error.message}`);
+    }
+
+    // Auto-resolve: previously open/reopened incidents not seen this run. Safe
+    // because any still-problematic entity is always reloaded (open incidents
+    // keep their event unreconciled; all ledgers are loaded every run).
+    const resolveIds: string[] = [];
+    for (const [key, ex] of existing) {
+      if ((ex.status === "open" || ex.status === "reopened") && !seenKeys.has(key)) {
+        resolveIds.push(ex.id);
+      }
+    }
+    if (resolveIds.length > 0) {
+      const upd = await db
+        .from("incidents")
+        .update({ status: "resolved", resolved_at: now.toISOString(), last_seen_run_id: runId })
+        .in("id", resolveIds);
+      if (upd.error) throw new Error(`auto-resolve: ${upd.error.message}`);
+      resolved = resolveIds.length;
+    }
+
+    // Mark clean matches reconciled; keep mismatched events unreconciled.
+    if (result.cleanEventIds.length > 0) {
+      const upd = await db
+        .from("financial_events")
+        .update({ reconciled_at: now.toISOString() })
+        .in("id", result.cleanEventIds);
+      if (upd.error) throw new Error(`mark reconciled: ${upd.error.message}`);
+    }
+    if (result.incidentEventIds.length > 0) {
+      const upd = await db
+        .from("financial_events")
+        .update({ reconciled_at: null })
+        .in("id", result.incidentEventIds);
+      if (upd.error) throw new Error(`unmark reconciled: ${upd.error.message}`);
+    }
+
+    await db
+      .from("reconciliation_runs")
+      .update({
+        status: "succeeded",
+        finished_at: new Date().toISOString(),
+        financial_events_scanned: events.length,
+        ledger_entries_scanned: ledgers.length,
+        incidents_created: created,
+        incidents_reopened: reopened,
+        incidents_resolved: resolved,
+      })
+      .eq("id", runId);
+
+    console.log(
+      `[reconcile] ${triggerKey}: scanned ${events.length} events / ${ledgers.length} ledgers -> +${created} new, ${reopened} reopened, ${resolved} resolved`,
+    );
+
+    if (created + reopened > 0 && env.SLACK_WEBHOOK_URL) {
+      await notifySlack(env.SLACK_WEBHOOK_URL, {
+        triggerKey,
+        created,
+        reopened,
+        resolved,
+        events: events.length,
+        ledgers: ledgers.length,
+      }).catch((e) => console.error("[reconcile] slack notify failed:", e));
+    }
+
+    return {
+      runId,
+      scannedEvents: events.length,
+      scannedLedgers: ledgers.length,
+      created,
+      reopened,
+      resolved,
+    };
+  } catch (err) {
+    await db
+      .from("reconciliation_runs")
+      .update({
+        status: "failed",
+        finished_at: new Date().toISOString(),
+        error_message: (err as Error).message,
+      })
+      .eq("id", runId);
+    throw err;
+  }
+}
+
+async function notifySlack(
+  webhookUrl: string,
+  s: { triggerKey: string; created: number; reopened: number; resolved: number; events: number; ledgers: number },
+): Promise<void> {
+  const text =
+    `*Reconciliation ${s.triggerKey}* — scanned ${s.events} events / ${s.ledgers} ledger rows\n` +
+    `:rotating_light: ${s.created} new · :recycle: ${s.reopened} reopened · :white_check_mark: ${s.resolved} resolved`;
+  const res = await fetch(webhookUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  if (!res.ok) throw new Error(`slack responded ${res.status}`);
+}

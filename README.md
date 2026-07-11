@@ -74,19 +74,41 @@ packages/shared/     @fin/shared — types, env (zod), Supabase + SQS clients, d
 services/
   webhook-ingest/    verify sig -> raw_events -> enqueue        [implemented]
   normalize-event/   SQS -> financial_events                    [implemented]
-  reconcile/         batch matching -> incidents                [M4 — next]
-  ledger-import/     CSV -> ledger_entries                      [M3 — next]
+  ledger-import/     CSV -> ledger_entries                      [implemented]
+  reconcile/         batch matching -> incidents                [implemented]
 apps/web/            Next.js dashboard                           [M6]
 supabase/migrations/ schema (source of truth)
 elasticmq/           local SQS config
 fixtures/            sample Stripe event + ledger CSV
 ```
 
+## Reconciliation rules
+
+Deterministic batch (`reconcile`), exact match on `(type, reference)`:
+
+1. `payment_missing_ledger` — Stripe payment, no ledger entry
+2. `duplicate_ledger` — same reference recorded ≥2× in the ledger
+3. `missing_refund` — Stripe refund, no ledger refund
+4. `amount_mismatch` — matched pair, amounts differ
+5. `currency_mismatch` — matched pair, currencies differ
+
+"Missing" rules apply three timing guards so a Stripe event that arrives before
+its ledger import isn't falsely flagged: empty-ledger, a grace period
+(`RECONCILE_GRACE_PERIOD_HOURS`), and a coverage watermark. Incidents dedupe on a
+stable per-problem key (upsert), so repeated hourly runs never duplicate; fixed
+problems auto-resolve.
+
+```bash
+make import-ledger      # upload fixtures/ledger-sample.csv -> ledger_entries
+make reconcile-once     # run one pass -> incidents + reconciliation_runs
+```
+
 ## Status
 
 - ✅ Schema, `@fin/shared`, local Docker stack (ElasticMQ + runners)
-- ✅ `webhook-ingest` + `normalize-event` (ingest → normalize chain)
-- ⏳ `ledger-import` (M3), `reconcile` matching engine (M4), deploy (M5), dashboard (M6)
+- ✅ Full pipeline: `webhook-ingest` → `normalize-event` → `ledger-import` → `reconcile`
+- ✅ 13 unit tests (normalizer, CSV parser, matching engine)
+- ⏳ Deploy to AWS + Supabase (M5), Next.js dashboard (M6)
 
 ## Commands
 
