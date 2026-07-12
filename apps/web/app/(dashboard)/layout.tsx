@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { TYPE_LABEL } from "@/lib/format";
 import Sidebar from "./_components/Sidebar";
 import NotificationBell from "./_components/NotificationBell";
+import ThemeToggle from "./_components/ThemeToggle";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +44,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       />
       <div className="content">
         <div className="topbar-bar">
+          <ThemeToggle />
           <NotificationBell items={notifications} />
         </div>
         {children}
