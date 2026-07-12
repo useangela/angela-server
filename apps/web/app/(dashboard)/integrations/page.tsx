@@ -1,0 +1,67 @@
+import { getActiveWorkspace } from "@/lib/workspace";
+
+export const dynamic = "force-dynamic";
+
+type Item = { name: string; desc: string; status: "connected" | "soon"; note?: string };
+
+const PROVIDERS: Item[] = [
+  { name: "Stripe", desc: "Payments & refunds", status: "connected" },
+  { name: "PayPal", desc: "Payments", status: "soon" },
+  { name: "Adyen", desc: "Payments", status: "soon" },
+  { name: "Braintree", desc: "Payments", status: "soon" },
+];
+
+const DESTINATIONS: Item[] = [
+  { name: "Postgres", desc: "Relational database", status: "connected" },
+  { name: "Supabase", desc: "Postgres + storage", status: "connected" },
+  { name: "MySQL", desc: "Relational database", status: "soon" },
+  { name: "DynamoDB", desc: "AWS key-value store", status: "soon" },
+  { name: "MongoDB", desc: "Document database", status: "soon" },
+  { name: "BigQuery", desc: "Analytics warehouse", status: "soon" },
+  { name: "Snowflake", desc: "Data warehouse", status: "soon" },
+];
+
+function Card({ item, note }: { item: Item; note?: string }) {
+  return (
+    <div className={`int-card${item.status === "connected" ? " on" : ""}`}>
+      <div className="int-logo">{item.name.charAt(0)}</div>
+      <div className="int-body">
+        <div className="int-name">{item.name}</div>
+        <div className="int-desc">{note ?? item.desc}</div>
+      </div>
+      {item.status === "connected" ? (
+        <span className="int-status connected">Connected</span>
+      ) : (
+        <span className="int-status soon">Coming soon</span>
+      )}
+    </div>
+  );
+}
+
+export default async function IntegrationsPage() {
+  const ws = await getActiveWorkspace();
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Integrations</h1>
+          <div className="sub">Connect payment providers and data destinations</div>
+        </div>
+      </div>
+
+      <div className="section-title">Providers</div>
+      <div className="int-grid">
+        {PROVIDERS.map((p) => (
+          <Card key={p.name} item={p} note={p.name === "Stripe" ? (ws?.stripe_account_id ?? undefined) : undefined} />
+        ))}
+      </div>
+
+      <div className="section-title">Destinations</div>
+      <div className="int-grid">
+        {DESTINATIONS.map((d) => (
+          <Card key={d.name} item={d} note={d.name === "Postgres" || d.name === "Supabase" ? "This workspace" : undefined} />
+        ))}
+      </div>
+    </>
+  );
+}

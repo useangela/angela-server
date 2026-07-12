@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getUser, getWorkspace } from "@/lib/workspace";
+import { getUser, getActiveWorkspace, getWorkspaces } from "@/lib/workspace";
 import Sidebar from "./_components/Sidebar";
 
 export const dynamic = "force-dynamic";
@@ -7,15 +7,17 @@ export const dynamic = "force-dynamic";
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
   if (!user) redirect("/login");
-  const ws = await getWorkspace();
+  const ws = await getActiveWorkspace();
   if (!ws) redirect("/onboarding");
   if (ws.onboarding_status !== "active") redirect("/onboarding");
+
+  const workspaces = await getWorkspaces();
 
   return (
     <div className="shell">
       <Sidebar
-        workspaceName={ws.name}
-        stripeAccount={ws.stripe_account_id}
+        workspaces={workspaces.map((w) => ({ id: w.id, name: w.name, stripe_account_id: w.stripe_account_id }))}
+        activeId={ws.id}
         email={user.email ?? ""}
       />
       <div className="content">{children}</div>

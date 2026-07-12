@@ -1,12 +1,15 @@
 import { createClient } from "@/lib/supabase/server";
+import { getActiveWorkspace } from "@/lib/workspace";
 import type { FinancialEvent } from "@/lib/db";
 import { fmtAmount, fmtDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 export default async function EventsPage() {
+  const ws = await getActiveWorkspace();
+  if (!ws) return null;
   const supabase = createClient();
-  const { data } = await supabase.from("financial_events").select("*").order("occurred_at", { ascending: false });
+  const { data } = await supabase.from("financial_events").select("*").eq("workspace_id", ws.id).order("occurred_at", { ascending: false });
   const rows = (data ?? []) as FinancialEvent[];
   return (
     <>

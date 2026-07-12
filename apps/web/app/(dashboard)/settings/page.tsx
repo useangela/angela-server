@@ -1,17 +1,19 @@
-import { getUser, getWorkspace } from "@/lib/workspace";
+import { getUser, getActiveWorkspace } from "@/lib/workspace";
 import { createClient } from "@/lib/supabase/server";
-import { signOut } from "@/app/auth-actions";
+import { deleteWorkspace } from "@/app/workspace-actions";
 import { fmtDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const user = await getUser();
-  const ws = await getWorkspace();
+  const ws = await getActiveWorkspace();
+  if (!ws) return null;
   const supabase = createClient();
   const { data: conns } = await supabase
     .from("stripe_connections")
-    .select("stripe_account_id,scope,status,livemode,connected_at");
+    .select("stripe_account_id,scope,status,livemode,connected_at")
+    .eq("workspace_id", ws.id);
   const conn = conns?.[0] ?? null;
 
   return (
@@ -19,23 +21,37 @@ export default async function SettingsPage() {
       <div className="page-head">
         <div>
           <h1>Settings</h1>
-          <div className="sub">Workspace and Stripe connection</div>
+          <div className="sub">Workspace, notifications, and account</div>
         </div>
       </div>
 
+      <div className="section-title">Workspace</div>
       <div className="rows">
-        <div className="row"><span className="label">Workspace</span><span>{ws?.name}</span></div>
+        <div className="row"><span className="label">Name</span><span>{ws.name}</span></div>
         <div className="row"><span className="label">Signed in as</span><span className="mono small">{user?.email}</span></div>
-        <div className="row"><span className="label">Onboarding</span><span className="status status-resolved">{ws?.onboarding_status}</span></div>
-        <div className="row"><span className="label">Stripe account</span><span className="idcode">{conn?.stripe_account_id ?? ws?.stripe_account_id ?? "—"}</span></div>
+        <div className="row"><span className="label">Stripe account</span><span className="idcode">{conn?.stripe_account_id ?? ws.stripe_account_id ?? "—"}</span></div>
         <div className="row"><span className="label">Access</span><span className="chip">{conn?.scope ?? "read_only"} · {conn?.livemode ? "live" : "test"}</span></div>
         <div className="row"><span className="label">Connected</span><span className="muted mono small">{fmtDate(conn?.connected_at ?? null)}</span></div>
       </div>
 
-      <div style={{ marginTop: 20 }}>
-        <form action={signOut}>
-          <button className="signout" style={{ maxWidth: 160 }} type="submit">Sign out</button>
-        </form>
+      <div className="section-title">Notifications <span className="soon">coming soon</span></div>
+      <div className="rows dim">
+        <div className="row"><span className="label">Email me when a new incident is detected</span><span className="toggle" /></div>
+        <div className="row"><span className="label">Daily reconciliation report (PDF via email)</span><span className="toggle" /></div>
+        <div className="row"><span className="label small muted">Delivered to {user?.email} via Resend. Wiring in progress.</span></div>
+      </div>
+
+      <div className="section-title danger-title">Danger zone</div>
+      <div className="rows danger-panel">
+        <div className="row">
+          <div>
+            <div>Delete this workspace</div>
+            <div className="small muted">Permanently removes <b>{ws.name}</b> and all of its events, ledger entries, and incidents. This cannot be undone.</div>
+          </div>
+          <form action={deleteWorkspace}>
+            <button className="btn-danger" type="submit">Delete workspace</button>
+          </form>
+        </div>
       </div>
     </>
   );

@@ -128,7 +128,7 @@ async function resetWorkspaceData(wsId: string): Promise<void> {
   await db.from("ledger_entries").delete().eq("workspace_id", wsId);
 }
 
-async function seedMerchant(m: Merchant): Promise<void> {
+async function seedMerchant(m: Merchant): Promise<{ slug: string; userId: string; wsId: string }> {
   const userId = await getOrCreateUser(m.email);
   const wsId = await getOrCreateWorkspace(userId, m);
   await resetWorkspaceData(wsId);
@@ -166,10 +166,26 @@ async function seedMerchant(m: Merchant): Promise<void> {
   console.log(
     `  ${m.name.padEnd(16)} ${m.email.padEnd(20)} pw=${PASSWORD}  ->  incidents: ${result?.created ?? 0}`,
   );
+  return { slug: m.slug, userId, wsId };
 }
 
 console.log("Seeding demo merchants...\n");
+const seeded: Record<string, { userId: string; wsId: string }> = {};
 for (const m of MERCHANTS) {
-  await seedMerchant(m);
+  const r = await seedMerchant(m);
+  seeded[r.slug] = { userId: r.userId, wsId: r.wsId };
+}
+
+// Cross-membership so the account switcher and Team page show multiple entries.
+if (seeded.acme && seeded.globex) {
+  await db.from("workspace_members").upsert(
+    { workspace_id: seeded.globex.wsId, user_id: seeded.acme.userId, role: "admin" },
+    { onConflict: "workspace_id,user_id" },
+  );
+  await db.from("workspace_members").upsert(
+    { workspace_id: seeded.acme.wsId, user_id: seeded.globex.userId, role: "member" },
+    { onConflict: "workspace_id,user_id" },
+  );
+  console.log("\n  acme@demo.test is also a member of Globex; globex@demo.test of Acme");
 }
 console.log("\nDone. Log in at http://localhost:3002/login");
