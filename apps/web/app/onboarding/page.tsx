@@ -13,7 +13,7 @@ export default async function Onboarding({ searchParams }: { searchParams: { err
   if (!ws) {
     return (
       <main className="authwrap">
-        <div className="card">
+        <div className="card-auth">
           <div className="steps"><span className="on">1 Workspace</span><span>2 Connect Stripe</span></div>
           <h1>Welcome 👋</h1>
           <p className="muted">Set up your merchant workspace to get started.</p>
@@ -31,12 +31,12 @@ export default async function Onboarding({ searchParams }: { searchParams: { err
   if (ws.onboarding_status !== "active") {
     return (
       <main className="authwrap">
-        <div className="card">
+        <div className="card-auth">
           <div className="steps"><span className="done">1 Workspace</span><span className="on">2 Connect Stripe</span></div>
           <h1>Connect Stripe</h1>
           <p className="muted">Connect <strong>{ws.name}</strong>&apos;s Stripe account so we can ingest your payments and refunds to reconcile against your ledger.</p>
           {searchParams.error && <p className="error">{searchParams.error}</p>}
-          <a className="btn btn-stripe" href="/api/stripe/connect/start">Connect with Stripe</a>
+          <a className="btn-primary btn-stripe" href="/api/stripe/connect/start">Connect with Stripe</a>
           <p className="muted small">Read-only access. You can disconnect anytime.</p>
         </div>
       </main>

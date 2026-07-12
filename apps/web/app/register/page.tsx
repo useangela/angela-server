@@ -4,7 +4,7 @@ import { register } from "@/app/auth-actions";
 export default function RegisterPage({ searchParams }: { searchParams: { error?: string } }) {
   return (
     <main className="authwrap">
-      <div className="card">
+      <div className="card-auth">
         <h1>Create account</h1>
         <p className="muted">Start reconciling your Stripe payments.</p>
         {searchParams.error && <p className="error">{searchParams.error}</p>}

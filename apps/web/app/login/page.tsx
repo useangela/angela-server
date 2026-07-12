@@ -4,7 +4,7 @@ import { login } from "@/app/auth-actions";
 export default function LoginPage({ searchParams }: { searchParams: { error?: string } }) {
   return (
     <main className="authwrap">
-      <div className="card">
+      <div className="card-auth">
         <h1>Sign in</h1>
         <p className="muted">fin-integrity — merchant console</p>
         {searchParams.error && <p className="error">{searchParams.error}</p>}

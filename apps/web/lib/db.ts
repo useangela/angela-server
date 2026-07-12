@@ -17,6 +17,28 @@ export interface Incident {
   created_at: string;
 }
 
+export interface FinancialEvent {
+  id: string;
+  event_type: "payment" | "refund";
+  external_id: string;
+  parent_external_id: string | null;
+  amount_minor: number;
+  currency: string;
+  status: string;
+  occurred_at: string;
+  reconciled_at: string | null;
+}
+
+export interface LedgerEntry {
+  id: string;
+  external_ref: string;
+  entry_type: "payment" | "refund";
+  amount_minor: number;
+  currency: string;
+  occurred_at: string;
+  source_row_num: number | null;
+}
+
 export interface ReconciliationRun {
   id: string;
   status: string;
