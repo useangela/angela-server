@@ -16,10 +16,12 @@ function hourBucket(d: Date): string {
   return d.toISOString().slice(0, 13); // 2026-07-12T14
 }
 
-export async function handler(trigger?: { triggerKey?: string }): Promise<ReconcileResult | null> {
+export async function handler(
+  trigger?: { triggerKey?: string; workspaceId?: string },
+): Promise<ReconcileResult | null> {
   const env = getEnv();
   const db = getDb();
-  const ws = env.WORKSPACE_ID;
+  const ws = trigger?.workspaceId ?? env.WORKSPACE_ID;
   const now = new Date();
   const triggerKey = trigger?.triggerKey ?? hourBucket(now);
   const lookbackStart = new Date(now.getTime() - env.RECONCILE_LOOKBACK_MINUTES * 60_000);

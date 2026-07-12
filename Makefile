@@ -70,3 +70,7 @@ reconcile-once:
 # Run the read-only incidents dashboard (http://localhost:3002).
 web:
 	pnpm --filter @fin/web dev
+
+# Seed demo merchants (login-able users + workspaces + sample incidents).
+seed-users:
+	pnpm tsx scripts/seed-demo.ts
