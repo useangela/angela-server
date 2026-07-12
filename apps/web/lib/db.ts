@@ -1,15 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
-
-// Server-only Supabase client (service-role key). This module must never be
-// imported into a Client Component — the key stays on the server.
-export function db() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set (apps/web/.env.local)");
-  }
-  return createClient(url, key, { auth: { persistSession: false } });
-}
+// Shared types for the dashboard (mirrors the Supabase schema).
 
 export type IncidentType =
   | "payment_missing_ledger"

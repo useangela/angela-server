@@ -1,6 +1,9 @@
-import { db, type Incident, type ReconciliationRun } from "@/lib/db";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { getUser, getWorkspace } from "@/lib/workspace";
+import { signOut } from "@/app/auth-actions";
+import type { Incident, ReconciliationRun } from "@/lib/db";
 
-// Always fetch fresh — this is an operational dashboard.
 export const dynamic = "force-dynamic";
 
 const TYPE_LABEL: Record<string, string> = {
@@ -17,20 +20,17 @@ function fmt(ts: string | null): string {
 }
 
 export default async function Page() {
-  const supabase = db();
+  const user = await getUser();
+  if (!user) redirect("/login");
+  const ws = await getWorkspace();
+  if (!ws) redirect("/onboarding");
+  if (ws.onboarding_status !== "active") redirect("/onboarding");
+
+  const supabase = createClient(); // queries run as the user -> RLS scopes to their workspace
   const [{ data: incidents, error: incErr }, { data: runs }] = await Promise.all([
     supabase.from("incidents").select("*").order("created_at", { ascending: false }),
     supabase.from("reconciliation_runs").select("*").order("started_at", { ascending: false }).limit(1),
   ]);
-
-  if (incErr) {
-    return (
-      <main className="wrap">
-        <h1>Incidents</h1>
-        <p className="error">Failed to load: {incErr.message}</p>
-      </main>
-    );
-  }
 
   const rows = (incidents ?? []) as Incident[];
   const run = (runs?.[0] ?? null) as ReconciliationRun | null;
@@ -38,18 +38,21 @@ export default async function Page() {
 
   return (
     <main className="wrap">
-      <header>
-        <h1>Incidents</h1>
-        <p className="sub">Stripe ↔ ledger reconciliation</p>
+      <header className="topbar">
+        <div>
+          <h1>{ws.name}</h1>
+          <p className="sub">Stripe ↔ ledger reconciliation{ws.stripe_account_id ? ` · ${ws.stripe_account_id}` : ""}</p>
+        </div>
+        <div className="account">
+          <span className="muted small">{user.email}</span>
+          <form action={signOut}><button className="linkbtn" type="submit">Sign out</button></form>
+        </div>
       </header>
 
       <section className="stats">
         <div className="stat"><span className="num">{open.length}</span><span className="lbl">open</span></div>
         <div className="stat"><span className="num">{rows.length}</span><span className="lbl">total</span></div>
-        <div className="stat">
-          <span className="num">{run ? run.status : "—"}</span>
-          <span className="lbl">last run</span>
-        </div>
+        <div className="stat"><span className="num">{run ? run.status : "—"}</span><span className="lbl">last run</span></div>
         {run && (
           <div className="runinfo">
             scanned {run.financial_events_scanned} events / {run.ledger_entries_scanned} ledger rows ·
@@ -58,18 +61,14 @@ export default async function Page() {
         )}
       </section>
 
-      {rows.length === 0 ? (
-        <p className="empty">No incidents. 🎉</p>
+      {incErr ? (
+        <p className="error">Failed to load: {incErr.message}</p>
+      ) : rows.length === 0 ? (
+        <p className="empty">No incidents yet. Once your Stripe events and ledger are reconciled, they&apos;ll appear here. 🎉</p>
       ) : (
         <table>
           <thead>
-            <tr>
-              <th>Severity</th>
-              <th>Type</th>
-              <th>Subject</th>
-              <th>Status</th>
-              <th>Detail</th>
-            </tr>
+            <tr><th>Severity</th><th>Type</th><th>Subject</th><th>Status</th><th>Detail</th></tr>
           </thead>
           <tbody>
             {rows.map((inc) => (

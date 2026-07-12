@@ -50,4 +50,34 @@ details pre {
   border-radius: 8px; overflow-x: auto; font-size: 12px; color: var(--code);
 }
 .empty { color: var(--muted); font-size: 16px; padding: 40px 0; text-align: center; }
-.error { color: #ff6b8a; }
+.error { color: #ff6b8a; background: #2a1620; border: 1px solid #4a2230; padding: 8px 12px; border-radius: 8px; }
+.small { font-size: 12px; }
+
+/* Top bar */
+.topbar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
+.account { display: flex; align-items: center; gap: 12px; }
+.linkbtn { background: none; border: 1px solid var(--border); color: var(--muted); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.linkbtn:hover { color: var(--text); }
+
+/* Auth + onboarding */
+.authwrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.card { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 28px; }
+.card h1 { font-size: 22px; margin: 0 0 4px; }
+.card .muted { margin-top: 0; }
+.card form { display: flex; flex-direction: column; gap: 14px; margin: 18px 0 12px; }
+.card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.card input { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text); font-size: 14px; }
+.card input:focus { outline: none; border-color: #4b7bec; }
+.card button[type="submit"], .btn {
+  display: inline-block; text-align: center; background: #4b7bec; color: white; border: none;
+  padding: 11px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none;
+}
+.card button[type="submit"]:hover, .btn:hover { background: #3867d6; }
+.btn-stripe { background: #635bff; }
+.btn-stripe:hover { background: #524dd6; }
+a { color: #7fb0ff; }
+.muted { color: var(--muted); }
+
+.steps { display: flex; gap: 10px; font-size: 12px; color: var(--muted); margin-bottom: 18px; }
+.steps .on { color: var(--text); font-weight: 600; }
+.steps .done { color: #57c98a; }

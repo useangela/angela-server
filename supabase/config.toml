@@ -25,4 +25,10 @@ file_size_limit = "50MiB"
 
 [auth]
 enabled = true
-site_url = "http://127.0.0.1:3000"
+site_url = "http://127.0.0.1:3002"
+additional_redirect_urls = ["http://127.0.0.1:3002", "http://localhost:3002"]
+
+[auth.email]
+enable_signup = true
+# Local dev: auto-confirm so you don't need to click an email link.
+enable_confirmations = false

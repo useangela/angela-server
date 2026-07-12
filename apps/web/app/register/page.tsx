@@ -1,0 +1,20 @@
+import Link from "next/link";
+import { register } from "@/app/auth-actions";
+
+export default function RegisterPage({ searchParams }: { searchParams: { error?: string } }) {
+  return (
+    <main className="authwrap">
+      <div className="card">
+        <h1>Create account</h1>
+        <p className="muted">Start reconciling your Stripe payments.</p>
+        {searchParams.error && <p className="error">{searchParams.error}</p>}
+        <form action={register}>
+          <label>Email<input name="email" type="email" required autoComplete="email" /></label>
+          <label>Password<input name="password" type="password" required minLength={6} autoComplete="new-password" /></label>
+          <button type="submit">Create account</button>
+        </form>
+        <p className="muted">Already have an account? <Link href="/login">Sign in</Link></p>
+      </div>
+    </main>
+  );
+}
