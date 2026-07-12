@@ -66,3 +66,7 @@ import-ledger:
 # Run one reconciliation pass immediately (bypasses the cron).
 reconcile-once:
 	pnpm --filter @fin/reconcile once
+
+# Run the read-only incidents dashboard (http://localhost:3002).
+web:
+	pnpm --filter @fin/web dev
