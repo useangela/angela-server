@@ -2,8 +2,9 @@
 // Usage: pnpm tsx scripts/upload-ledger.ts [path/to/ledger.csv]
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { getDb, getEnv } from "@fin/shared";
+import { getDb, getEnv, loadDotenv } from "@fin/shared";
 
+loadDotenv();
 const file = process.argv[2] ?? "fixtures/ledger-sample.csv";
 const env = getEnv();
 const db = getDb();

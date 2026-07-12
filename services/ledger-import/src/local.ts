@@ -1,9 +1,10 @@
 // Local shim: stands in for the Supabase Storage upload event. Accepts a POST
 // { bucket, path } and invokes the SAME handler the storage trigger would.
 import { createServer } from "node:http";
-import { getEnv } from "@fin/shared";
+import { getEnv, loadDotenv } from "@fin/shared";
 import { handler } from "./handler.js";
 
+loadDotenv();
 const env = getEnv();
 
 const server = createServer((req, res) => {

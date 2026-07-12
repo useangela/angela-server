@@ -1,9 +1,10 @@
 // Local shim: stands in for the EventBridge cron. Schedules the SAME handler
 // Lambda runs, and also runs once on startup for convenience.
 import cron from "node-cron";
-import { getEnv } from "@fin/shared";
+import { getEnv, loadDotenv } from "@fin/shared";
 import { handler } from "./handler.js";
 
+loadDotenv();
 const env = getEnv();
 
 if (!cron.validate(env.RECONCILE_CRON)) {

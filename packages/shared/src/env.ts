@@ -37,7 +37,14 @@ export type Env = z.infer<typeof EnvSchema>;
 let cached: Env | undefined;
 
 export function getEnv(): Env {
-  if (!cached) cached = EnvSchema.parse(process.env);
+  if (!cached) {
+    // Treat blank env values (e.g. `SLACK_WEBHOOK_URL=` in .env) as unset so
+    // optionals/defaults apply instead of failing url/format validation.
+    const nonEmpty = Object.fromEntries(
+      Object.entries(process.env).filter(([, v]) => v !== ""),
+    );
+    cached = EnvSchema.parse(nonEmpty);
+  }
   return cached;
 }
 

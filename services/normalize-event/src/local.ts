@@ -3,8 +3,10 @@
 // and deletes only successfully-processed messages (failures redeliver after
 // the visibility timeout — mirrors partial-batch behaviour).
 import type { SQSEvent, SQSRecord } from "aws-lambda";
-import { resolveNormalizeQueueUrl, receiveMessages, deleteMessage } from "@fin/shared";
+import { resolveNormalizeQueueUrl, receiveMessages, deleteMessage, loadDotenv } from "@fin/shared";
 import { handler } from "./handler.js";
+
+loadDotenv();
 
 async function poll(): Promise<void> {
   const url = await resolveNormalizeQueueUrl();
