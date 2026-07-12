@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { getUser, getActiveWorkspace, getWorkspaces } from "@/lib/workspace";
+import { createClient } from "@/lib/supabase/server";
+import { TYPE_LABEL } from "@/lib/format";
 import Sidebar from "./_components/Sidebar";
+import NotificationBell from "./_components/NotificationBell";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +16,24 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const workspaces = await getWorkspaces();
 
+  const supabase = createClient();
+  const { data: recent } = await supabase
+    .from("incidents")
+    .select("id,type,severity,subject_external_id,evidence,created_at")
+    .eq("workspace_id", ws.id)
+    .in("status", ["open", "reopened"])
+    .order("created_at", { ascending: false })
+    .limit(8);
+  const notifications = (recent ?? []).map((i) => ({
+    id: i.id as string,
+    severity: i.severity as string,
+    subject: i.subject_external_id as string | null,
+    message:
+      ((i.evidence as { message?: string } | null)?.message as string) ??
+      TYPE_LABEL[i.type as string] ??
+      (i.type as string),
+  }));
+
   return (
     <div className="shell">
       <Sidebar
@@ -20,7 +41,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
         activeId={ws.id}
         email={user.email ?? ""}
       />
-      <div className="content">{children}</div>
+      <div className="content">
+        <div className="topbar-bar">
+          <NotificationBell items={notifications} />
+        </div>
+        {children}
+      </div>
     </div>
   );
 }

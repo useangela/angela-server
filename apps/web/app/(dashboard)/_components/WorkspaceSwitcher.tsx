@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 
 interface WsOption {
   id: string;
@@ -16,11 +16,22 @@ export default function WorkspaceSwitcher({
   activeId: string;
 }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
   const active = workspaces.find((w) => w.id === activeId) ?? workspaces[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
   if (!active) return null;
 
   return (
-    <div className="switcher">
+    <div className="switcher" ref={ref}>
       <button className="switcher-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         <span className="sw-avatar">{active.name.charAt(0).toUpperCase()}</span>
         <span className="sw-info">

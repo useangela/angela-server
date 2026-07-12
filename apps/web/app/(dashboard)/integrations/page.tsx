@@ -22,18 +22,26 @@ const DESTINATIONS: Item[] = [
 ];
 
 function Card({ item, note }: { item: Item; note?: string }) {
+  const connected = item.status === "connected";
   return (
-    <div className={`int-card${item.status === "connected" ? " on" : ""}`}>
-      <div className="int-logo">{item.name.charAt(0)}</div>
-      <div className="int-body">
-        <div className="int-name">{item.name}</div>
-        <div className="int-desc">{note ?? item.desc}</div>
+    <div className={`int-card${connected ? " on" : ""}`}>
+      <div className="int-top">
+        <div className="int-logo">{item.name.charAt(0)}</div>
+        {connected ? (
+          <span className="int-status connected">Connected</span>
+        ) : (
+          <span className="int-status soon">Coming soon</span>
+        )}
       </div>
-      {item.status === "connected" ? (
-        <span className="int-status connected">Connected</span>
-      ) : (
-        <span className="int-status soon">Coming soon</span>
-      )}
+      <div className="int-name">{item.name}</div>
+      <div className="int-desc">{note ?? item.desc}</div>
+      <div className="int-foot">
+        {connected ? (
+          <span className="int-link">Manage →</span>
+        ) : (
+          <span className="int-link dim">Connect</span>
+        )}
+      </div>
     </div>
   );
 }
