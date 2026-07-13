@@ -57,3 +57,12 @@ services:
       SUPABASE_URL: http://host.docker.internal:54321
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  daily-report:
+    build: .
+    command: ["pnpm", "--filter", "@fin/daily-report", "start"]
+    env_file: .env
+    environment:
+      SUPABASE_URL: http://host.docker.internal:54321
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

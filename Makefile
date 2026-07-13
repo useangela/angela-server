@@ -74,3 +74,7 @@ web:
 # Seed demo merchants (login-able users + workspaces + sample incidents).
 seed-users:
 	pnpm tsx scripts/seed-demo.ts
+
+# Generate + deliver the daily PDF report now (mock writes to services/daily-report/out/).
+report-once:
+	pnpm --filter @fin/daily-report once

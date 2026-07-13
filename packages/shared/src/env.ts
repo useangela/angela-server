@@ -28,6 +28,12 @@ const EnvSchema = z.object({
   SLACK_WEBHOOK_URL: z.string().url().optional(),
   LEDGER_BUCKET: z.string().default("ledger-uploads"),
 
+  // Daily report (email via Resend). Unset RESEND_API_KEY => mock mode (writes PDF locally).
+  RESEND_API_KEY: z.string().optional(),
+  REPORT_FROM: z.string().default("fin-integrity <reports@fin-integrity.test>"),
+  REPORT_CRON: z.string().default("0 8 * * *"),
+  REPORT_OUT_DIR: z.string().default("./out"),
+
   WEBHOOK_PORT: z.coerce.number().int().positive().default(3000),
   LEDGER_IMPORT_PORT: z.coerce.number().int().positive().default(3001),
 });
