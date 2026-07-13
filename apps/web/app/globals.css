@@ -271,6 +271,22 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .danger-panel { border-color: var(--danger-border); }
 .btn-danger { background: var(--surface); color: var(--crit); border: 1px solid var(--danger-border); padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-family: var(--sans); font-size: 13px; }
 .btn-danger:hover { background: var(--danger-bg); }
+.btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-danger:disabled:hover { background: var(--surface); }
+
+/* ===== Confirm modal ===== */
+.modal-overlay { position: fixed; inset: 0; background: rgba(6,8,14,0.62); backdrop-filter: blur(3px); display: grid; place-items: center; z-index: 100; padding: 20px; }
+.modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px; padding: 24px; box-shadow: 0 24px 70px var(--shadow); }
+.modal h3 { margin: 0 0 8px; font-size: 18px; letter-spacing: -0.01em; }
+.modal p { margin: 0; }
+.modal-label { display: block; margin: 18px 0 8px; font-size: 13px; color: var(--muted); }
+.modal-label b { color: var(--ink); }
+.modal-input { width: 100%; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 9px; padding: 10px 12px; color: var(--ink); font-size: 14px; font-family: var(--sans); }
+.modal-input:focus { outline: none; border-color: var(--crit); box-shadow: 0 0 0 3px var(--danger-bg); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.modal-actions form { display: inline; }
+.btn-cancel { background: none; border: 1px solid var(--border-strong); color: var(--ink-2); padding: 8px 14px; border-radius: 8px; cursor: pointer; font-family: var(--sans); font-size: 13px; }
+.btn-cancel:hover { background: var(--surface-2); }
 
 /* ===== Team ===== */
 .you { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent-ink); background: var(--accent-weak); border-radius: 999px; padding: 1px 6px; margin-left: 8px; }

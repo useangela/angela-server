@@ -1,11 +1,11 @@
 import { getUser, getActiveWorkspace } from "@/lib/workspace";
 import { createClient } from "@/lib/supabase/server";
-import { deleteWorkspace } from "@/app/workspace-actions";
 import { fmtDate } from "@/lib/format";
+import DeleteWorkspace from "../_components/DeleteWorkspace";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: { error?: string } }) {
   const user = await getUser();
   const ws = await getActiveWorkspace();
   if (!ws) return null;
@@ -42,15 +42,14 @@ export default async function SettingsPage() {
       </div>
 
       <div className="section-title danger-title">Danger zone</div>
+      {searchParams.error && <p className="error" style={{ marginBottom: 12 }}>{searchParams.error}</p>}
       <div className="rows danger-panel">
         <div className="row">
           <div>
             <div>Delete this workspace</div>
             <div className="small muted">Permanently removes <b>{ws.name}</b> and all of its events, ledger entries, and incidents. This cannot be undone.</div>
           </div>
-          <form action={deleteWorkspace}>
-            <button className="btn-danger" type="submit">Delete workspace</button>
-          </form>
+          <DeleteWorkspace workspaceName={ws.name} />
         </div>
       </div>
     </>
