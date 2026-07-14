@@ -3,8 +3,12 @@ import { loadDotenv } from "@fin/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();
-// Optional explicit trigger key (default: current hour bucket). Useful to force
-// a fresh run past the per-hour idempotency guard.
-const triggerKey = process.argv[2];
-const result = await handler(triggerKey ? { triggerKey } : undefined);
+// Optional args: [workspaceId] [triggerKey]. Default workspace = env WORKSPACE_ID;
+// default trigger = current hour bucket. Pass a triggerKey to force a fresh run.
+const workspaceId = process.argv[2];
+const triggerKey = process.argv[3];
+const result = await handler({
+  ...(workspaceId ? { workspaceId } : {}),
+  ...(triggerKey ? { triggerKey } : {}),
+});
 console.log("[reconcile] result:", JSON.stringify(result, null, 2));

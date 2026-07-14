@@ -14,6 +14,7 @@ function Icon({ name }: { name: string }) {
     integrations: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /><path d="M10 6.5h4a3 3 0 0 1 3 3V14" /></>,
     ai: <><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><rect x="7" y="7" width="10" height="10" rx="3" /><path d="M10 11h.01M14 11h.01" /></>,
     team: <><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0" /><path d="M16 5a3 3 0 0 1 0 6M21 20a6 6 0 0 0-4-5.65" /></>,
+    code: <><path d="M8 6 3 12l5 6M16 6l5 6-5 6M13 4l-2 16" /></>,
     settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></>,
   };
   return (
@@ -31,6 +32,7 @@ const NAV = [
   { href: "/integrations", label: "Integrations", icon: "integrations" },
   { href: "/insights", label: "AI Insights", icon: "ai", soon: true },
   { href: "/team", label: "Team", icon: "team" },
+  { href: "/developers", label: "Developers", icon: "code" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
 

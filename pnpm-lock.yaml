@@ -89,6 +89,12 @@ importers:
         specifier: ^0.13.9
         version: 0.13.9
 
+  services/ingest:
+    dependencies:
+      '@fin/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+
   services/ledger-import:
     dependencies:
       '@fin/shared':

@@ -16,6 +16,7 @@ COPY services/normalize-event/package.json services/normalize-event/
 COPY services/reconcile/package.json services/reconcile/
 COPY services/ledger-import/package.json services/ledger-import/
 COPY services/daily-report/package.json services/daily-report/
+COPY services/ingest/package.json services/ingest/
 RUN pnpm install
 
 # Then the source.

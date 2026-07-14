@@ -300,6 +300,17 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .soon-list li { padding-left: 24px; position: relative; color: var(--ink-2); font-size: 13.5px; }
 .soon-list li::before { content: "✦"; position: absolute; left: 0; color: var(--accent); }
 
+/* ===== Developers / code ===== */
+.codeblock { background: #0f1424; color: #d7def0; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; margin: 0 0 18px; }
+.codeblock.key { color: #8ef0c4; font-size: 14px; user-select: all; }
+:root[data-theme="dark"] .codeblock { background: #090c15; }
+.reveal-box { background: var(--ok-bg); border: 1px solid var(--ok-border); border-radius: 12px; padding: 18px; margin-bottom: 20px; }
+.reveal-title { font-weight: 600; font-size: 14px; margin-bottom: 10px; color: var(--ok); }
+.reveal-box .codeblock { margin-bottom: 14px; }
+.guide { }
+.guide-step { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; margin: 6px 0 12px; }
+.guide-n { width: 22px; height: 22px; border-radius: 50%; background: var(--accent-weak); color: var(--accent-ink); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+
 @media (max-width: 880px) {
   .shell { flex-direction: column; }
   .sidebar { width: 100%; height: auto; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }

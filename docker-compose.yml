@@ -66,3 +66,15 @@ services:
       SUPABASE_URL: http://host.docker.internal:54321
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+  ingest:
+    build: .
+    command: ["pnpm", "--filter", "@fin/ingest", "start"]
+    ports:
+      - "3005:3005"
+    env_file: .env
+    environment:
+      SUPABASE_URL: http://host.docker.internal:54321
+      INGEST_PORT: "3005"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
