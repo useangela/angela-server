@@ -31,10 +31,13 @@ export interface FinancialEvent {
   external_id: string;
   parent_external_id: string | null;
   amount_minor: number;
+  fee_minor: number | null;
   currency: string;
   status: string;
   occurred_at: string;
   reconciled_at: string | null;
+  trace_id: string | null;
+  payout_id: string | null;
 }
 
 export interface LedgerEntry {
@@ -45,6 +48,27 @@ export interface LedgerEntry {
   currency: string;
   occurred_at: string;
   source_row_num: number | null;
+  trace_id: string | null;
+}
+
+export interface ClientEvent {
+  id: string;
+  trace_id: string;
+  name: string;
+  reference: string | null;
+  data: Record<string, unknown>;
+  occurred_at: string;
+}
+
+export interface Payout {
+  id: string;
+  external_id: string;
+  amount_minor: number;
+  currency: string;
+  status: string | null;
+  trace_id: string | null;
+  arrival_at: string | null;
+  occurred_at: string;
 }
 
 export interface ReconciliationRun {

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace } from "@/lib/workspace";
 import type { FinancialEvent } from "@/lib/db";
@@ -31,7 +32,11 @@ export default async function EventsPage() {
               {rows.map((e) => (
                 <tr key={e.id}>
                   <td style={{ textTransform: "capitalize" }}>{e.event_type}</td>
-                  <td><span className="idcode">{e.external_id}</span></td>
+                  <td>
+                    <Link href={`/transactions/${encodeURIComponent(e.trace_id ?? e.external_id)}`} className="idcode" title="View transaction flow">
+                      {e.external_id}
+                    </Link>
+                  </td>
                   <td className="num">{fmtAmount(e.amount_minor, e.currency)}</td>
                   <td className="muted">{e.status}</td>
                   <td>
