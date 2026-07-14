@@ -65,6 +65,11 @@ export async function handler(
       workspaceId: ws,
       now,
       gracePeriodHours: env.RECONCILE_GRACE_PERIOD_HOURS,
+      amountPolicy: {
+        toleranceBps: env.RECONCILE_AMOUNT_TOLERANCE_BPS,
+        toleranceMinMinor: env.RECONCILE_AMOUNT_TOLERANCE_MIN_MINOR,
+        feeNet: env.RECONCILE_FEE_NET,
+      },
     });
 
     // Existing incidents drive insert-vs-update-vs-skip decisions.

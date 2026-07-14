@@ -25,6 +25,16 @@ const EnvSchema = z.object({
   RECONCILE_LOOKBACK_MINUTES: z.coerce.number().int().positive().default(10080),
   RECONCILE_GRACE_PERIOD_HOURS: z.coerce.number().int().positive().default(26),
 
+  // Amount-match policy for Rule 4 (amount_mismatch). Defaults reproduce exact
+  // equality (no behavior change). Raise the tolerance or enable fee-net to
+  // suppress false positives from FX rounding / net-of-fee ledger booking.
+  RECONCILE_AMOUNT_TOLERANCE_BPS: z.coerce.number().nonnegative().default(0),
+  RECONCILE_AMOUNT_TOLERANCE_MIN_MINOR: z.coerce.number().int().nonnegative().default(0),
+  RECONCILE_FEE_NET: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+
   SLACK_WEBHOOK_URL: z.string().url().optional(),
   LEDGER_BUCKET: z.string().default("ledger-uploads"),
 

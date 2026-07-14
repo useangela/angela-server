@@ -11,6 +11,7 @@ function ev(p: Partial<FinancialEvent> & { id: string; external_id: string }): F
     event_type: "payment",
     parent_external_id: null,
     amount_minor: 1000,
+    fee_minor: null,
     currency: "usd",
     status: "succeeded",
     occurred_at: "2026-07-08T10:00:00Z",
@@ -101,5 +102,49 @@ describe("reconcile engine", () => {
     const b = reconcile(events, ledgers, OPTS);
     expect(a.incidents[0]?.dedupe_key).toBe(b.incidents[0]?.dedupe_key);
     expect(a.incidents[0]?.dedupe_key).toContain("amt:");
+  });
+});
+
+describe("amount-match policy (Rule 4)", () => {
+  const events = [ev({ id: "e1", external_id: "ch_1", amount_minor: 10000 })];
+
+  it("exact policy (default): a 1-minor-unit difference is an incident", () => {
+    const ledgers = [lg({ id: "l1", external_ref: "ch_1", amount_minor: 9999 })];
+    const { incidents, cleanEventIds } = reconcile(events, ledgers, OPTS);
+    expect(incidents.map((i) => i.type)).toEqual(["amount_mismatch"]);
+    expect(cleanEventIds).toHaveLength(0);
+  });
+
+  it("tolerance policy: FX rounding within epsilon reconciles as clean", () => {
+    const ledgers = [lg({ id: "l1", external_ref: "ch_1", amount_minor: 9999 })];
+    const opts = { ...OPTS, amountPolicy: { toleranceMinMinor: 2 } };
+    const { incidents, cleanEventIds } = reconcile(events, ledgers, opts);
+    expect(incidents).toHaveLength(0);
+    expect(cleanEventIds).toEqual(["e1"]);
+  });
+
+  it("tolerance policy: a difference beyond epsilon is still an incident", () => {
+    const ledgers = [lg({ id: "l1", external_ref: "ch_1", amount_minor: 9000 })];
+    const opts = { ...OPTS, amountPolicy: { toleranceBps: 5, toleranceMinMinor: 2 } };
+    const { incidents } = reconcile(events, ledgers, opts);
+    expect(incidents.map((i) => i.type)).toEqual(["amount_mismatch"]);
+    expect(incidents[0]?.evidence.delta_minor).toBe(1000);
+  });
+
+  it("fee_net policy: ledger booked net-of-fee reconciles as clean", () => {
+    const feeEvents = [ev({ id: "e1", external_id: "ch_1", amount_minor: 10000, fee_minor: 320 })];
+    const ledgers = [lg({ id: "l1", external_ref: "ch_1", amount_minor: 9680 })]; // 10000 − 320
+    const opts = { ...OPTS, amountPolicy: { feeNet: true } };
+    const { incidents, cleanEventIds } = reconcile(feeEvents, ledgers, opts);
+    expect(incidents).toHaveLength(0);
+    expect(cleanEventIds).toEqual(["e1"]);
+  });
+
+  it("fee_net policy: still fires when the net amount does not line up", () => {
+    const feeEvents = [ev({ id: "e1", external_id: "ch_1", amount_minor: 10000, fee_minor: 320 })];
+    const ledgers = [lg({ id: "l1", external_ref: "ch_1", amount_minor: 9000 })]; // not 9680
+    const opts = { ...OPTS, amountPolicy: { feeNet: true } };
+    const { incidents } = reconcile(feeEvents, ledgers, opts);
+    expect(incidents.map((i) => i.type)).toEqual(["amount_mismatch"]);
   });
 });

@@ -266,6 +266,19 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .toggle { width: 34px; height: 20px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-strong); position: relative; }
 .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
 
+/* ===== Incident disposition control ===== */
+.dispo { display: inline-flex; align-items: center; gap: 5px; }
+.dispo-btn { background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 3px 7px; cursor: pointer; font-size: 13px; line-height: 1; opacity: 0.6; filter: grayscale(0.5); font-family: var(--sans); }
+.dispo-btn:hover { opacity: 1; filter: none; border-color: var(--border-strong); }
+.dispo-btn.on { opacity: 1; filter: none; }
+.dispo-btn.on.tp { border-color: var(--ok-border); background: var(--ok-bg); }
+.dispo-btn.on.fp { border-color: var(--warn-border); background: var(--warn-bg); }
+.dispo-label { font-size: 11px; color: var(--muted); margin-left: 2px; }
+
+/* ===== Inline text button (revoke, small row actions) ===== */
+.linkbtn { background: none; border: 1px solid transparent; padding: 5px 10px; border-radius: 8px; color: var(--crit); font-size: 13px; font-weight: 600; cursor: pointer; font-family: var(--sans); }
+.linkbtn:hover { background: var(--danger-bg); border-color: var(--danger-border); }
+
 /* ===== Danger zone ===== */
 .section-title.danger-title { color: var(--crit); }
 .danger-panel { border-color: var(--danger-border); }

@@ -7,6 +7,13 @@ export type IncidentType =
   | "amount_mismatch"
   | "currency_mismatch";
 
+export type IncidentDisposition =
+  | "unreviewed"
+  | "true_positive"
+  | "false_positive"
+  | "duplicate"
+  | "wont_fix";
+
 export interface Incident {
   id: string;
   type: IncidentType;
@@ -14,6 +21,7 @@ export interface Incident {
   status: "open" | "resolved" | "reopened" | "ignored";
   subject_external_id: string | null;
   evidence: { message?: string } & Record<string, unknown>;
+  disposition: IncidentDisposition;
   created_at: string;
 }
 

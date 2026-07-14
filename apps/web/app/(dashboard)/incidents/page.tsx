@@ -19,7 +19,7 @@ export default async function IncidentsPage() {
           <div className="sub">{rows.length} total · expand a row for evidence</div>
         </div>
       </div>
-      <IncidentTable rows={rows} />
+      <IncidentTable rows={rows} showDisposition />
     </>
   );
 }

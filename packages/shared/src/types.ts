@@ -18,6 +18,12 @@ export type IncidentType =
   | "currency_mismatch";
 export type IncidentSeverity = "low" | "medium" | "high" | "critical";
 export type IncidentStatus = "open" | "resolved" | "reopened" | "ignored";
+export type IncidentDisposition =
+  | "unreviewed"
+  | "true_positive"
+  | "false_positive"
+  | "duplicate"
+  | "wont_fix";
 
 export interface RawEvent {
   id: string;
@@ -40,6 +46,7 @@ export interface FinancialEvent {
   external_id: string;
   parent_external_id: string | null;
   amount_minor: number;
+  fee_minor: number | null; // processor fee (minor units); null until ingest populates it
   currency: string;
   status: FinancialEventStatus;
   occurred_at: string;
@@ -78,6 +85,10 @@ export interface Incident {
   first_run_id: string | null;
   last_seen_run_id: string | null;
   resolved_at: string | null;
+  disposition: IncidentDisposition;
+  disposed_by: string | null;
+  disposed_at: string | null;
+  disposition_note: string | null;
   created_at: string;
   updated_at: string;
 }

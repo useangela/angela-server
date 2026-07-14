@@ -28,10 +28,53 @@ export interface EngineResult {
   incidentEventIds: string[]; // produced a mismatch -> keep reconciled_at null
 }
 
+/**
+ * Amount-match policy for Rule 4. The default ({}) is exact equality — a matched
+ * pair whose amounts differ by even one minor unit is an incident. Relaxations
+ * suppress structural false positives without hiding real drift:
+ *   - feeNet: the ledger booked net-of-fee, so gross(ev) − fee == ledger.
+ *   - tolerance: allow |delta| ≤ max(minMinor, bps·base) for FX rounding.
+ */
+export interface AmountPolicy {
+  toleranceBps?: number; // e.g. 5 = 0.05% of the larger side
+  toleranceMinMinor?: number; // absolute floor on tolerance, in minor units
+  feeNet?: boolean; // allow gross − processor fee == ledger amount
+}
+
+export const EXACT_POLICY: AmountPolicy = {};
+
+/**
+ * Decide whether a processor amount reconciles against a ledger amount under a
+ * policy. Returns which relaxation matched (for evidence) and the signed residual.
+ */
+export function amountsReconcile(
+  ev: FinancialEvent,
+  lg: LedgerEntry,
+  policy: AmountPolicy,
+): { ok: boolean; reason: "exact" | "fee_net" | "tolerance" | "mismatch"; residualMinor: number } {
+  const diff = ev.amount_minor - lg.amount_minor;
+  if (diff === 0) return { ok: true, reason: "exact", residualMinor: 0 };
+
+  if (policy.feeNet && ev.fee_minor != null && ev.amount_minor - ev.fee_minor === lg.amount_minor) {
+    return { ok: true, reason: "fee_net", residualMinor: 0 };
+  }
+
+  const bps = policy.toleranceBps ?? 0;
+  const minMinor = policy.toleranceMinMinor ?? 0;
+  if (bps > 0 || minMinor > 0) {
+    const base = Math.max(Math.abs(ev.amount_minor), Math.abs(lg.amount_minor));
+    const eps = Math.max(minMinor, Math.round((base * bps) / 10_000));
+    if (Math.abs(diff) <= eps) return { ok: true, reason: "tolerance", residualMinor: diff };
+  }
+
+  return { ok: false, reason: "mismatch", residualMinor: diff };
+}
+
 export interface EngineOptions {
   workspaceId: string;
   now: Date;
   gracePeriodHours: number;
+  amountPolicy?: AmountPolicy; // defaults to exact equality
 }
 
 // Only settled money is reconcilable. Pending/failed/canceled legitimately
@@ -63,6 +106,7 @@ export function reconcile(
   opts: EngineOptions,
 ): EngineResult {
   const ws = opts.workspaceId;
+  const policy = opts.amountPolicy ?? EXACT_POLICY;
   const incidents: NewIncident[] = [];
   const cleanEventIds: string[] = [];
   const incidentEventIds: string[] = [];
@@ -179,26 +223,31 @@ export function reconcile(
         },
       });
       incidentEventIds.push(ev.id);
-    } else if (lg.amount_minor !== ev.amount_minor) {
-      // Rule 4 — amount mismatch.
-      incidents.push({
-        type: "amount_mismatch",
-        severity: SEVERITY_BY_TYPE.amount_mismatch,
-        dedupe_key: dedupeKey.amountMismatch(ws, ev.event_type, ev.external_id),
-        financial_event_id: ev.id,
-        ledger_entry_id: lg.id,
-        subject_external_id: ev.external_id,
-        evidence: {
-          rule: "amount_mismatch",
-          stripe: sideOf(ev),
-          ledger: ledgerSideOf(lg),
-          delta_minor: ev.amount_minor - lg.amount_minor,
-          message: `Amount differs for ${ev.external_id}: Stripe ${displayAmount(ev.amount_minor, ev.currency)} vs ledger ${displayAmount(lg.amount_minor, lg.currency)}.`,
-        },
-      });
-      incidentEventIds.push(ev.id);
     } else {
-      cleanEventIds.push(ev.id);
+      const cmp = amountsReconcile(ev, lg, policy);
+      if (cmp.ok) {
+        // Exact, or reconciled under fee-net / tolerance — treat as clean.
+        cleanEventIds.push(ev.id);
+      } else {
+        // Rule 4 — amount mismatch.
+        incidents.push({
+          type: "amount_mismatch",
+          severity: SEVERITY_BY_TYPE.amount_mismatch,
+          dedupe_key: dedupeKey.amountMismatch(ws, ev.event_type, ev.external_id),
+          financial_event_id: ev.id,
+          ledger_entry_id: lg.id,
+          subject_external_id: ev.external_id,
+          evidence: {
+            rule: "amount_mismatch",
+            stripe: sideOf(ev),
+            ledger: ledgerSideOf(lg),
+            delta_minor: cmp.residualMinor,
+            match_policy: { toleranceBps: policy.toleranceBps ?? 0, toleranceMinMinor: policy.toleranceMinMinor ?? 0, feeNet: !!policy.feeNet },
+            message: `Amount differs for ${ev.external_id}: Stripe ${displayAmount(ev.amount_minor, ev.currency)} vs ledger ${displayAmount(lg.amount_minor, lg.currency)}.`,
+          },
+        });
+        incidentEventIds.push(ev.id);
+      }
     }
   }
 

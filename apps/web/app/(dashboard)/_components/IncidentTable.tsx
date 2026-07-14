@@ -1,11 +1,25 @@
 import { TYPE_LABEL } from "@/lib/format";
 import type { Incident } from "@/lib/db";
+import { setDisposition } from "../incidents/actions";
 
-export default function IncidentTable({ rows }: { rows: Incident[] }) {
+const DISPO_LABEL: Record<string, string> = {
+  true_positive: "Real",
+  false_positive: "False positive",
+  duplicate: "Duplicate",
+  wont_fix: "Won't fix",
+};
+
+export default function IncidentTable({
+  rows,
+  showDisposition = false,
+}: {
+  rows: Incident[];
+  showDisposition?: boolean;
+}) {
   if (rows.length === 0) {
     return (
       <div className="table-wrap">
-        <p className="empty">No incidents. Your Stripe events and ledger are in sync. 🎉</p>
+        <p className="empty">No incidents. Your payments and ledger are in sync. 🎉</p>
       </div>
     );
   }
@@ -19,6 +33,7 @@ export default function IncidentTable({ rows }: { rows: Incident[] }) {
             <th>Subject</th>
             <th>Status</th>
             <th>Detail</th>
+            {showDisposition && <th>Disposition</th>}
           </tr>
         </thead>
         <tbody>
@@ -36,6 +51,40 @@ export default function IncidentTable({ rows }: { rows: Incident[] }) {
                   <pre>{JSON.stringify(inc.evidence, null, 2)}</pre>
                 </details>
               </td>
+              {showDisposition && (
+                <td>
+                  <form action={setDisposition} className="dispo">
+                    <input type="hidden" name="id" value={inc.id} />
+                    <button
+                      name="disposition"
+                      value="true_positive"
+                      title="Real incident"
+                      className={`dispo-btn${inc.disposition === "true_positive" ? " on tp" : ""}`}
+                    >
+                      👍
+                    </button>
+                    <button
+                      name="disposition"
+                      value="false_positive"
+                      title="False positive"
+                      className={`dispo-btn${inc.disposition === "false_positive" ? " on fp" : ""}`}
+                    >
+                      👎
+                    </button>
+                    <button
+                      name="disposition"
+                      value="duplicate"
+                      title="Duplicate of another incident"
+                      className={`dispo-btn${inc.disposition === "duplicate" ? " on" : ""}`}
+                    >
+                      ⧉
+                    </button>
+                    {inc.disposition !== "unreviewed" && (
+                      <span className="dispo-label">{DISPO_LABEL[inc.disposition]}</span>
+                    )}
+                  </form>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
