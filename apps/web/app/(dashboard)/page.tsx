@@ -29,7 +29,7 @@ export default async function Overview() {
       <div className="page-head">
         <div>
           <h1>Overview</h1>
-          <div className="sub">Reconciliation health for your connected Stripe account</div>
+          <div className="sub">Reconciliation health for your connected payment provider</div>
         </div>
         {run && <div className="run-pill"><span className="dot" />last run {fmtDate(run.finished_at ?? run.started_at)}</div>}
       </div>

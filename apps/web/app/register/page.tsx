@@ -6,7 +6,7 @@ export default function RegisterPage({ searchParams }: { searchParams: { error?:
     <main className="authwrap">
       <div className="card-auth">
         <h1>Create account</h1>
-        <p className="muted">Start reconciling your Stripe payments.</p>
+        <p className="muted">Start reconciling your payments against your ledger.</p>
         {searchParams.error && <p className="error">{searchParams.error}</p>}
         <form action={register}>
           <label>Email<input name="email" type="email" required autoComplete="email" /></label>

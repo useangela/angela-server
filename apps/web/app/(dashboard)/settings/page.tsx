@@ -29,7 +29,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: { e
       <div className="rows">
         <div className="row"><span className="label">Name</span><span>{ws.name}</span></div>
         <div className="row"><span className="label">Signed in as</span><span className="mono small">{user?.email}</span></div>
-        <div className="row"><span className="label">Stripe account</span><span className="idcode">{conn?.stripe_account_id ?? ws.stripe_account_id ?? "—"}</span></div>
+        <div className="row"><span className="label">Payment provider</span><span>Stripe · <span className="idcode">{conn?.stripe_account_id ?? ws.stripe_account_id ?? "—"}</span></span></div>
         <div className="row"><span className="label">Access</span><span className="chip">{conn?.scope ?? "read_only"} · {conn?.livemode ? "live" : "test"}</span></div>
         <div className="row"><span className="label">Connected</span><span className="muted mono small">{fmtDate(conn?.connected_at ?? null)}</span></div>
       </div>

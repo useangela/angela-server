@@ -1,24 +1,25 @@
+import Link from "next/link";
 import { getActiveWorkspace } from "@/lib/workspace";
 
 export const dynamic = "force-dynamic";
 
-type Item = { name: string; desc: string; status: "connected" | "soon"; note?: string };
+type Item = { slug: string; name: string; desc: string; status: "connected" | "soon"; note?: string };
 
 const PROVIDERS: Item[] = [
-  { name: "Stripe", desc: "Payments & refunds", status: "connected" },
-  { name: "PayPal", desc: "Payments", status: "soon" },
-  { name: "Adyen", desc: "Payments", status: "soon" },
-  { name: "Braintree", desc: "Payments", status: "soon" },
+  { slug: "stripe", name: "Stripe", desc: "Payments & refunds", status: "connected" },
+  { slug: "paypal", name: "PayPal", desc: "Payments", status: "soon" },
+  { slug: "adyen", name: "Adyen", desc: "Payments", status: "soon" },
+  { slug: "braintree", name: "Braintree", desc: "Payments", status: "soon" },
 ];
 
 const DESTINATIONS: Item[] = [
-  { name: "Postgres", desc: "Relational database", status: "connected" },
-  { name: "Supabase", desc: "Postgres + storage", status: "connected" },
-  { name: "MySQL", desc: "Relational database", status: "soon" },
-  { name: "DynamoDB", desc: "AWS key-value store", status: "soon" },
-  { name: "MongoDB", desc: "Document database", status: "soon" },
-  { name: "BigQuery", desc: "Analytics warehouse", status: "soon" },
-  { name: "Snowflake", desc: "Data warehouse", status: "soon" },
+  { slug: "postgres", name: "Postgres", desc: "Relational database", status: "connected" },
+  { slug: "supabase", name: "Supabase", desc: "Postgres + storage", status: "connected" },
+  { slug: "mysql", name: "MySQL", desc: "Relational database", status: "soon" },
+  { slug: "dynamodb", name: "DynamoDB", desc: "AWS key-value store", status: "soon" },
+  { slug: "mongodb", name: "MongoDB", desc: "Document database", status: "soon" },
+  { slug: "bigquery", name: "BigQuery", desc: "Analytics warehouse", status: "soon" },
+  { slug: "snowflake", name: "Snowflake", desc: "Data warehouse", status: "soon" },
 ];
 
 function Card({ item, note }: { item: Item; note?: string }) {
@@ -37,7 +38,7 @@ function Card({ item, note }: { item: Item; note?: string }) {
       <div className="int-desc">{note ?? item.desc}</div>
       <div className="int-foot">
         {connected ? (
-          <span className="int-link">Manage →</span>
+          <Link href={`/integrations/${item.slug}`} className="int-link">Manage →</Link>
         ) : (
           <span className="int-link dim">Connect</span>
         )}

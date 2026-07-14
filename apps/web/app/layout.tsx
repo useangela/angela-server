@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "fin-integrity — incidents",
-  description: "Stripe ↔ ledger reconciliation incidents",
+  description: "Payments ↔ ledger reconciliation incidents",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

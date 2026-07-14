@@ -15,8 +15,8 @@ export default async function EventsPage() {
     <>
       <div className="page-head">
         <div>
-          <h1>Stripe events</h1>
-          <div className="sub">Normalized payments &amp; refunds from your connected account</div>
+          <h1>Processor events</h1>
+          <div className="sub">Normalized payments &amp; refunds from your connected payment provider</div>
         </div>
       </div>
       <div className="table-wrap">
