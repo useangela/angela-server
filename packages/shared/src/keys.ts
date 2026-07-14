@@ -32,18 +32,33 @@ export function hashApiKey(key: string): string {
   return createHash("sha256").update(key).digest("hex");
 }
 
-/** Generate a `fi_sk_{env}_<base62><crc32>` key. Returns the plaintext (show once), a
- *  prefix for indexed lookup, the SHA-256 hash to store, and a masked display value. */
-export function generateApiKey(environment: "live" | "test"): {
+export type KeyKind = "secret" | "publishable";
+
+/** Generate a `fi_{sk|pk}_{env}_<base62><crc32>` key. Secret keys ingest processor/
+ *  ledger events; publishable keys are safe in the browser and only write client
+ *  breadcrumbs. Returns the plaintext (show once), a prefix for indexed lookup, the
+ *  SHA-256 hash to store, and a masked display value. */
+export function generateApiKey(
+  environment: "live" | "test",
+  kind: KeyKind = "secret",
+): {
   key: string;
   prefix: string;
   hash: string;
   masked: string;
 } {
+  const tag = kind === "publishable" ? "pk" : "sk";
   const body = base62(randomBytes(24));
-  const key = `fi_sk_${environment}_${body}${crc32Base62(body)}`;
-  const prefix = key.slice(0, 18); // fi_sk_live_ + 7 chars — indexed lookup fragment
-  return { key, prefix, hash: hashApiKey(key), masked: `${prefix}${"•".repeat(8)}` };
+  const key = `fi_${tag}_${environment}_${body}${crc32Base62(body)}`;
+  const prefix = key.slice(0, 18); // fi_sk_live_ / fi_pk_live_ + 7 chars
+  // Publishable keys are public by design — no need to mask them.
+  const masked = kind === "publishable" ? key : `${prefix}${"•".repeat(8)}`;
+  return { key, prefix, hash: hashApiKey(key), masked };
+}
+
+/** Which kind of key is this? Determined by the `sk`/`pk` tag in the prefix. */
+export function keyKind(key: string): KeyKind {
+  return key.startsWith("fi_pk_") ? "publishable" : "secret";
 }
 
 /** Parse the indexed lookup prefix from a presented key. */

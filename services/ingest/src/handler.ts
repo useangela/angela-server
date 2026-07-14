@@ -53,9 +53,61 @@ export async function ingest(authorization: string | undefined, rawBody: string)
   return { statusCode: rejected > 0 ? 207 : 200, body: { accepted, rejected, results } };
 }
 
+// Public client-events ingest: authenticate a PUBLISHABLE key (safe in the
+// browser), write frontend breadcrumbs joined to backend records by trace_id.
+export async function ingestClientEvents(
+  authorization: string | undefined,
+  rawBody: string,
+): Promise<IngestResponse> {
+  const db = getDb();
+  const key = (authorization ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (!key.startsWith("fi_pk_")) {
+    return { statusCode: 401, body: { error: "a publishable key (fi_pk_…) is required" } };
+  }
+  const { data: keyRow } = await db
+    .from("api_keys")
+    .select("id, workspace_id, status, kind")
+    .eq("key_prefix", keyPrefix(key))
+    .eq("key_hash", hashApiKey(key))
+    .maybeSingle();
+  if (!keyRow || keyRow.status !== "active" || keyRow.kind !== "publishable") {
+    return { statusCode: 401, body: { error: "invalid or revoked publishable key" } };
+  }
+  const workspaceId = keyRow.workspace_id as string;
+
+  let payload: any;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return { statusCode: 400, body: { error: "invalid JSON" } };
+  }
+  const events: any[] = Array.isArray(payload?.events) ? payload.events : [];
+  if (events.length === 0) return { statusCode: 400, body: { error: "no events" } };
+  if (events.length > 500) return { statusCode: 413, body: { error: "too many events (max 500)" } };
+
+  const rows = [];
+  for (const ev of events) {
+    if (!ev?.trace_id || !ev?.name) continue; // silently skip malformed breadcrumbs
+    rows.push({
+      workspace_id: workspaceId,
+      trace_id: String(ev.trace_id),
+      name: String(ev.name),
+      reference: ev.reference != null ? String(ev.reference) : null,
+      data: ev.data ?? {},
+      occurred_at: ev.occurred_at ?? new Date().toISOString(),
+    });
+  }
+  if (rows.length === 0) return { statusCode: 400, body: { error: "no valid breadcrumbs" } };
+  const ins = await db.from("client_events").insert(rows);
+  if (ins.error) return { statusCode: 500, body: { error: ins.error.message } };
+  return { statusCode: 200, body: { accepted: rows.length } };
+}
+
 async function ingestOne(db: any, workspaceId: string, e: any): Promise<{ dedup: boolean }> {
   if (e?.side !== "processor" && e?.side !== "ledger") throw new Error("invalid side");
-  if (e.event_type !== "payment" && e.event_type !== "refund") throw new Error("invalid event_type");
+  if (e.event_type !== "payment" && e.event_type !== "refund" && e.event_type !== "payout") {
+    throw new Error("invalid event_type");
+  }
   if (!e.reference) throw new Error("missing reference");
   const minor = e.amount?.minor;
   if (minor == null || !/^-?\d+$/.test(String(minor))) throw new Error("invalid amount.minor (integer minor units required)");
@@ -79,7 +131,25 @@ async function ingestOne(db: any, workspaceId: string, e: any): Promise<{ dedup:
   }
   const rawId = raw.data.id as string;
 
-  if (e.side === "processor") {
+  if (e.side === "processor" && e.event_type === "payout") {
+    // Payouts land in their own table (processor → bank).
+    const up = await db.from("payouts").upsert(
+      {
+        workspace_id: workspaceId,
+        source,
+        external_id: String(e.external_id ?? e.reference),
+        amount_minor: amountMinor,
+        currency,
+        status: e.status ?? null,
+        trace_id: e.trace_id ?? null,
+        arrival_at: e.arrival_at ?? null,
+        occurred_at: occurredAt,
+        raw_event_id: rawId,
+      },
+      { onConflict: "workspace_id,source,external_id" },
+    );
+    if (up.error) throw new Error(up.error.message);
+  } else if (e.side === "processor") {
     // v1: `reference` is the cross-side match key stored as external_id.
     const up = await db.from("financial_events").upsert(
       {
@@ -89,9 +159,12 @@ async function ingestOne(db: any, workspaceId: string, e: any): Promise<{ dedup:
         external_id: String(e.reference),
         parent_external_id: null,
         amount_minor: amountMinor,
+        fee_minor: e.fee?.minor != null ? String(e.fee.minor) : null,
         currency,
         status: e.status ?? "succeeded",
         occurred_at: occurredAt,
+        trace_id: e.trace_id ?? null,
+        payout_id: e.payout_id ?? null,
         raw_event_id: rawId,
       },
       { onConflict: "workspace_id,source,event_type,external_id" },
@@ -105,6 +178,7 @@ async function ingestOne(db: any, workspaceId: string, e: any): Promise<{ dedup:
       amount_minor: amountMinor,
       currency,
       occurred_at: occurredAt,
+      trace_id: e.trace_id ?? null,
       source_filename: "sdk",
       source_row_num: null,
     });
