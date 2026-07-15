@@ -55,15 +55,44 @@ export async function getActiveWorkspace(): Promise<Workspace | null> {
   return list.find((w) => w.id === id) ?? list[0]!;
 }
 
-// Environments defined for a workspace (RLS-scoped). Seeded with test + production.
-export async function getEnvironments(workspaceId: string): Promise<WorkspaceEnvironment[]> {
+export type MembershipRole = "owner" | "admin" | "member" | "viewer";
+
+/** The caller's role in a workspace. Capabilities derive from it. */
+export async function getMyRole(workspaceId: string): Promise<MembershipRole | null> {
+  const user = await getUser();
+  if (!user) return null;
   const supabase = createClient();
   const { data } = await supabase
-    .from("workspace_environments")
-    .select("id,slug,name,is_default")
+    .from("workspace_members")
+    .select("role")
     .eq("workspace_id", workspaceId)
-    .order("slug");
-  return (data ?? []) as WorkspaceEnvironment[];
+    .eq("user_id", user.id)
+    .maybeSingle();
+  return ((data?.role as MembershipRole) ?? null);
+}
+
+export const canManageKeys = (r: MembershipRole | null) => r === "owner" || r === "admin";
+export const canDispose = (r: MembershipRole | null) => r === "owner" || r === "admin" || r === "member";
+export const canDeleteWorkspace = (r: MembershipRole | null) => r === "owner";
+
+/**
+ * Environments a member may actually see. An empty member_environments allowlist
+ * means all environments; otherwise only the listed ones. This mirrors the
+ * auth_can_env() RLS policy — the DB is the enforcement, this just keeps the UI
+ * from offering an environment that would come back empty.
+ */
+export async function getEnvironments(workspaceId: string): Promise<WorkspaceEnvironment[]> {
+  const supabase = createClient();
+  const user = await getUser();
+  const [allRes, allowRes] = await Promise.all([
+    supabase.from("workspace_environments").select("id,slug,name,is_default").eq("workspace_id", workspaceId).order("slug"),
+    user
+      ? supabase.from("member_environments").select("env_slug").eq("workspace_id", workspaceId).eq("user_id", user.id)
+      : Promise.resolve({ data: [] as { env_slug: string }[] }),
+  ]);
+  const envs = (allRes.data ?? []) as WorkspaceEnvironment[];
+  const allow = ((allowRes.data ?? []) as { env_slug: string }[]).map((r) => r.env_slug);
+  return allow.length === 0 ? envs : envs.filter((e) => allow.includes(e.slug));
 }
 
 /**

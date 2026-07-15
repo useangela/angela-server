@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getUser, getActiveWorkspace } from "@/lib/workspace";
+import { getUser, getActiveWorkspace, getMyRole, canManageKeys } from "@/lib/workspace";
 import { serviceClient } from "@/lib/supabase/service";
 import { generateApiKey } from "@/lib/keys";
 
@@ -11,6 +11,11 @@ export async function createApiKey(formData: FormData) {
   if (!user) redirect("/login");
   const ws = await getActiveWorkspace();
   if (!ws) redirect("/onboarding");
+
+  // Server-side gate: hiding the form is a hint, this is the enforcement.
+  if (!canManageKeys(await getMyRole(ws.id))) {
+    redirect(`/developers?error=${encodeURIComponent("You don't have permission to create API keys.")}`);
+  }
 
   const name = String(formData.get("name") ?? "").trim() || "default";
   const kind = String(formData.get("kind") ?? "secret") === "publishable" ? "publishable" : "secret";
@@ -43,6 +48,9 @@ export async function createApiKey(formData: FormData) {
 export async function revokeApiKey(formData: FormData) {
   const ws = await getActiveWorkspace();
   if (!ws) redirect("/onboarding");
+  if (!canManageKeys(await getMyRole(ws.id))) {
+    redirect(`/developers?error=${encodeURIComponent("You don't have permission to revoke API keys.")}`);
+  }
   const id = String(formData.get("id") ?? "");
   const svc = serviceClient();
   await svc

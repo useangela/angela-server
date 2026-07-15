@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace, getEnvironments, getActiveEnvironment } from "@/lib/workspace";
+import { getActiveWorkspace, getEnvironments, getActiveEnvironment, getMyRole, canManageKeys } from "@/lib/workspace";
 import { fmtDate } from "@/lib/format";
 import { createApiKey, dismissNewKey } from "./actions";
 import RevokeKey from "../_components/RevokeKey";
@@ -61,6 +61,9 @@ export default async function DevelopersPage({
 
   const envs = await getEnvironments(ws.id);
   const activeEnv = await getActiveEnvironment(ws.id);
+  // UI hint only — createApiKey/revokeApiKey re-check server-side, and RLS hides
+  // the keys themselves from anyone below admin.
+  const manage = canManageKeys(await getMyRole(ws.id));
 
   const supabase = createClient();
   const { data } = await supabase
@@ -92,6 +95,12 @@ export default async function DevelopersPage({
       {searchParams.error && <p className="error" style={{ marginBottom: 12 }}>{searchParams.error}</p>}
 
       <div className="section-title">API keys</div>
+      {!manage && (
+        <p className="muted small" style={{ margin: "0 2px 12px" }}>
+          Only owners and admins can view or manage API keys.
+        </p>
+      )}
+      {manage && (
       <div className="invite-card">
         <form action={createApiKey} className="invite-bar">
           <input name="name" type="text" placeholder="Key name (e.g. prod backend)" />
@@ -113,6 +122,7 @@ export default async function DevelopersPage({
           <a href="https://github.com/HatemSaadallah/fin-integrity-browser" target="_blank" rel="noreferrer">browser SDK</a>.
         </p>
       </div>
+      )}
 
       <div className="table-wrap">
         {rows.length === 0 ? (

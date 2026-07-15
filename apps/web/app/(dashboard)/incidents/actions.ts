@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getUser, getActiveWorkspace } from "@/lib/workspace";
+import { getUser, getActiveWorkspace, getMyRole, canDispose } from "@/lib/workspace";
 import { serviceClient } from "@/lib/supabase/service";
 import type { IncidentDisposition } from "@/lib/db";
 
@@ -22,6 +22,10 @@ export async function setDisposition(formData: FormData) {
   if (!user) redirect("/login");
   const ws = await getActiveWorkspace();
   if (!ws) redirect("/onboarding");
+
+  // Viewers are read-only — a disposition is a write, and it's the label the
+  // reconciliation engine will learn from.
+  if (!canDispose(await getMyRole(ws.id))) return;
 
   const id = String(formData.get("id") ?? "");
   const disposition = String(formData.get("disposition") ?? "") as IncidentDisposition;
