@@ -1,21 +1,29 @@
 // Canonical types mirroring the Supabase schema (supabase/migrations/0001_init.sql).
 
-export type FinancialEventType = "payment" | "refund";
+export type FinancialEventType = "payment" | "refund" | "dispute";
 export type FinancialEventStatus =
   | "pending"
   | "succeeded"
   | "failed"
   | "refunded"
   | "partially_refunded"
-  | "canceled";
-export type LedgerEntryType = "payment" | "refund";
+  | "canceled"
+  // dispute lifecycle: only `lost` is settled money-out worth booking.
+  | "needs_response"
+  | "under_review"
+  | "won"
+  | "lost";
+export type LedgerEntryType = "payment" | "refund" | "dispute";
+export type SubscriptionStatus = "active" | "past_due" | "canceled" | "paused" | "trialing";
 export type ReconciliationRunStatus = "running" | "succeeded" | "failed";
 export type IncidentType =
   | "payment_missing_ledger"
   | "duplicate_ledger"
   | "missing_refund"
   | "amount_mismatch"
-  | "currency_mismatch";
+  | "currency_mismatch"
+  | "missing_dispute"
+  | "missing_subscription_charge";
 export type IncidentSeverity = "low" | "medium" | "high" | "critical";
 export type IncidentStatus = "open" | "resolved" | "reopened" | "ignored";
 export type IncidentDisposition =
@@ -52,6 +60,27 @@ export interface FinancialEvent {
   occurred_at: string;
   reconciled_at: string | null;
   raw_event_id: string | null;
+  subscription_id: string | null; // the subscription this charge belongs to, if any
+  created_at: string;
+  updated_at: string;
+}
+
+/** A recurring billing container. Not money movement — the thing a charge is
+ *  supposed to arrive in, which is what makes a missing charge detectable. */
+export interface Subscription {
+  id: string;
+  workspace_id: string;
+  environment: string;
+  source: string;
+  external_id: string;
+  status: SubscriptionStatus;
+  interval: string | null;
+  amount_minor: number;
+  currency: string;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  trace_id: string | null;
+  occurred_at: string;
   created_at: string;
   updated_at: string;
 }

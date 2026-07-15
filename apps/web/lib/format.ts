@@ -4,6 +4,8 @@ export const TYPE_LABEL: Record<string, string> = {
   missing_refund: "Missing refund",
   amount_mismatch: "Amount mismatch",
   currency_mismatch: "Currency mismatch",
+  missing_dispute: "Lost dispute not booked",
+  missing_subscription_charge: "Subscription charge never taken",
 };
 
 const ZERO = new Set(["jpy", "krw", "vnd", "clp", "xof", "xaf"]);

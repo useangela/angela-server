@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { FinancialEvent, LedgerEntry } from "@fin/shared";
+import type { FinancialEvent, LedgerEntry, Subscription } from "@fin/shared";
 import { reconcile } from "./engine";
 
 const WS = "00000000-0000-0000-0000-000000000001";
@@ -39,6 +39,26 @@ function lg(p: Partial<LedgerEntry> & { id: string; external_ref: string }): Led
     updated_at: "2026-07-08T00:00:00Z",
     ...p,
   } as LedgerEntry;
+}
+
+function sub(p: Partial<Subscription> & { external_id: string }): Subscription {
+  return {
+    id: `s-${p.external_id}`,
+    workspace_id: WS,
+    environment: "test",
+    source: "stripe",
+    status: "active",
+    interval: "month",
+    amount_minor: 2000,
+    currency: "usd",
+    current_period_start: "2026-06-10T00:00:00Z",
+    current_period_end: "2026-07-10T00:00:00Z", // ended, past the 26h grace
+    trace_id: null,
+    occurred_at: "2026-06-10T00:00:00Z",
+    created_at: "2026-06-10T00:00:00Z",
+    updated_at: "2026-06-10T00:00:00Z",
+    ...p,
+  } as Subscription;
 }
 
 const OPTS = { workspaceId: WS, now: new Date("2026-07-12T09:00:00Z"), gracePeriodHours: 26 };
@@ -102,6 +122,87 @@ describe("reconcile engine", () => {
     const b = reconcile(events, ledgers, OPTS);
     expect(a.incidents[0]?.dedupe_key).toBe(b.incidents[0]?.dedupe_key);
     expect(a.incidents[0]?.dedupe_key).toContain("amt:");
+  });
+});
+
+describe("disputes (Rule 6)", () => {
+  const ledgers = [lg({ id: "l1", external_ref: "ch_other" })]; // non-empty ledger
+
+  it("a LOST dispute with no ledger entry is an incident", () => {
+    const events = [ev({ id: "e1", external_id: "dp_1", event_type: "dispute", status: "lost", amount_minor: 4999 })];
+    const { incidents } = reconcile(events, ledgers, OPTS);
+    expect(incidents.map((i) => i.type)).toEqual(["missing_dispute"]);
+    expect(incidents[0]?.severity).toBe("high");
+  });
+
+  it("a WON dispute is not missing — the funds came back, nothing to book", () => {
+    const events = [ev({ id: "e1", external_id: "dp_1", event_type: "dispute", status: "won" })];
+    const { incidents } = reconcile(events, ledgers, OPTS);
+    expect(incidents).toHaveLength(0);
+  });
+
+  it("an open dispute (needs_response) hasn't moved money yet", () => {
+    const events = [ev({ id: "e1", external_id: "dp_1", event_type: "dispute", status: "needs_response" })];
+    const { incidents } = reconcile(events, ledgers, OPTS);
+    expect(incidents).toHaveLength(0);
+  });
+
+  it("a lost dispute booked in the ledger reconciles clean", () => {
+    const events = [ev({ id: "e1", external_id: "dp_1", event_type: "dispute", status: "lost", amount_minor: 4999 })];
+    const booked = [lg({ id: "l1", external_ref: "dp_1", entry_type: "dispute", amount_minor: 4999 })];
+    const { incidents, cleanEventIds } = reconcile(events, booked, OPTS);
+    expect(incidents).toHaveLength(0);
+    expect(cleanEventIds).toEqual(["e1"]);
+  });
+
+  it("a booked dispute with the wrong amount still surfaces as a mismatch", () => {
+    const events = [ev({ id: "e1", external_id: "dp_1", event_type: "dispute", status: "lost", amount_minor: 4999 })];
+    const booked = [lg({ id: "l1", external_ref: "dp_1", entry_type: "dispute", amount_minor: 4000 })];
+    const { incidents } = reconcile(events, booked, OPTS);
+    expect(incidents.map((i) => i.type)).toEqual(["amount_mismatch"]);
+  });
+});
+
+describe("subscriptions (Rule 7)", () => {
+  it("an active subscription whose period ended with no charge is uncollected revenue", () => {
+    const { incidents } = reconcile([], [], { ...OPTS, subscriptions: [sub({ external_id: "sub_1" })] });
+    expect(incidents.map((i) => i.type)).toEqual(["missing_subscription_charge"]);
+    expect(incidents[0]?.evidence.expected_minor).toBe(2000);
+  });
+
+  it("no incident when the period's charge exists", () => {
+    const events = [
+      ev({ id: "e1", external_id: "ch_1", subscription_id: "sub_1", occurred_at: "2026-07-09T00:00:00Z" }),
+    ];
+    const { incidents } = reconcile(events, [], { ...OPTS, subscriptions: [sub({ external_id: "sub_1" })] });
+    expect(incidents).toHaveLength(0);
+  });
+
+  it("a charge from a PREVIOUS period doesn't excuse this one", () => {
+    const events = [
+      ev({ id: "e1", external_id: "ch_1", subscription_id: "sub_1", occurred_at: "2026-05-01T00:00:00Z" }),
+    ];
+    const { incidents } = reconcile(events, [], { ...OPTS, subscriptions: [sub({ external_id: "sub_1" })] });
+    expect(incidents.map((i) => i.type)).toEqual(["missing_subscription_charge"]);
+  });
+
+  it("canceled / paused / trialing subscriptions are owed nothing", () => {
+    for (const status of ["canceled", "paused", "trialing"] as const) {
+      const { incidents } = reconcile([], [], { ...OPTS, subscriptions: [sub({ external_id: "sub_1", status })] });
+      expect(incidents, status).toHaveLength(0);
+    }
+  });
+
+  it("a period that only just ended is inside the grace window", () => {
+    const justEnded = sub({ external_id: "sub_1", current_period_end: "2026-07-12T08:00:00Z" });
+    const { incidents } = reconcile([], [], { ...OPTS, subscriptions: [justEnded] });
+    expect(incidents).toHaveLength(0);
+  });
+
+  it("each missed cycle gets its own dedupe key", () => {
+    const a = reconcile([], [], { ...OPTS, subscriptions: [sub({ external_id: "sub_1", current_period_end: "2026-06-10T00:00:00Z" })] });
+    const b = reconcile([], [], { ...OPTS, subscriptions: [sub({ external_id: "sub_1", current_period_end: "2026-07-10T00:00:00Z" })] });
+    expect(a.incidents[0]?.dedupe_key).not.toBe(b.incidents[0]?.dedupe_key);
   });
 });
 

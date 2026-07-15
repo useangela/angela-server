@@ -27,6 +27,12 @@ export const dedupeKey = {
     `amt:${ws}:${type}:${normRef(ref)}`,
   currencyMismatch: (ws: string, type: string, ref: string) =>
     `ccy:${ws}:${type}:${normRef(ref)}`,
+  missingDispute: (ws: string, ref: string) =>
+    `dsp:${ws}:dispute:${normRef(ref)}`,
+  // Keyed by period end: each missed cycle is its own incident, not one that
+  // silently re-opens.
+  missingSubscriptionCharge: (ws: string, subRef: string, periodEnd: string) =>
+    `sub:${ws}:${normRef(subRef)}:${periodEnd}`,
 } satisfies Record<string, (...args: string[]) => string>;
 
 export const SEVERITY_BY_TYPE: Record<IncidentType, "low" | "medium" | "high" | "critical"> = {
@@ -35,4 +41,10 @@ export const SEVERITY_BY_TYPE: Record<IncidentType, "low" | "medium" | "high" | 
   missing_refund: "high",
   amount_mismatch: "high",
   currency_mismatch: "critical",
+  // A lost dispute the books never recorded is cash you no longer have but
+  // still count — the same overstatement as a missing refund, plus a fee.
+  missing_dispute: "high",
+  // Revenue you should have collected and didn't. Silent by nature: nothing
+  // else can see an event that never happened.
+  missing_subscription_charge: "high",
 };

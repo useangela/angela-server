@@ -1,5 +1,5 @@
 import { getEnv, getDb, sendMail } from "@fin/shared";
-import type { FinancialEvent, LedgerEntry } from "@fin/shared";
+import type { FinancialEvent, LedgerEntry, Subscription } from "@fin/shared";
 import { reconcile } from "./engine.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -156,6 +156,17 @@ export async function handler(
     if (lgRes.error) throw new Error(`load ledgers: ${lgRes.error.message}`);
     const ledgers = (lgRes.data ?? []) as LedgerEntry[];
 
+    // Live subscriptions only — the missed-charge rule is about money that
+    // should still be arriving.
+    const subRes = await db
+      .from("subscriptions")
+      .select("*")
+      .eq("workspace_id", ws)
+      .eq("environment", environment)
+      .in("status", ["active", "past_due"]);
+    if (subRes.error) throw new Error(`load subscriptions: ${subRes.error.message}`);
+    const subscriptions = (subRes.data ?? []) as Subscription[];
+
     const result = reconcile(events, ledgers, {
       workspaceId: ws,
       now,
@@ -165,6 +176,7 @@ export async function handler(
         toleranceMinMinor: env.RECONCILE_AMOUNT_TOLERANCE_MIN_MINOR,
         feeNet: env.RECONCILE_FEE_NET,
       },
+      subscriptions,
     });
 
     // Existing incidents drive insert-vs-update-vs-skip decisions.

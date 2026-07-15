@@ -5,7 +5,21 @@ export type IncidentType =
   | "duplicate_ledger"
   | "missing_refund"
   | "amount_mismatch"
-  | "currency_mismatch";
+  | "currency_mismatch"
+  | "missing_dispute"
+  | "missing_subscription_charge";
+
+export interface Subscription {
+  id: string;
+  external_id: string;
+  status: string;
+  interval: string | null;
+  amount_minor: number;
+  currency: string;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  occurred_at: string;
+}
 
 export type IncidentDisposition =
   | "unreviewed"
@@ -28,8 +42,9 @@ export interface Incident {
 export interface FinancialEvent {
   id: string;
   source: string;
-  event_type: "payment" | "refund";
+  event_type: "payment" | "refund" | "dispute";
   external_id: string;
+  subscription_id: string | null;
   parent_external_id: string | null;
   amount_minor: number;
   fee_minor: number | null;

@@ -8,6 +8,7 @@ import {
 import type {
   FinancialEvent,
   LedgerEntry,
+  Subscription,
   IncidentType,
   IncidentSeverity,
 } from "@fin/shared";
@@ -75,6 +76,9 @@ export interface EngineOptions {
   now: Date;
   gracePeriodHours: number;
   amountPolicy?: AmountPolicy; // defaults to exact equality
+  /** Recurring billing containers, for the missed-charge rule. Data rather than
+   *  config, but it's a third input the two-sided signature has no room for. */
+  subscriptions?: Subscription[];
 }
 
 // Only settled money is reconcilable. Pending/failed/canceled legitimately
@@ -87,7 +91,13 @@ function isSettled(ev: FinancialEvent): boolean {
       ev.status === "partially_refunded"
     );
   }
-  return ev.status === "succeeded";
+  if (ev.event_type === "dispute") {
+    // Only a LOST dispute is settled money-out. A won dispute returns the funds
+    // and an open one hasn't moved anything — neither belongs in the books, so
+    // neither can be "missing" from them.
+    return ev.status === "lost";
+  }
+  return ev.status === "succeeded"; // refund
 }
 
 function displayAmount(minor: number, currency: string): string {
@@ -184,6 +194,23 @@ export function reconcile(
             message: `Stripe payment ${ev.external_id} (${displayAmount(ev.amount_minor, ev.currency)}) has no ledger entry.`,
           },
         });
+      } else if (ev.event_type === "dispute") {
+        // Rule 6 — a lost dispute the ledger never booked. Cash you no longer
+        // have but still count.
+        incidents.push({
+          type: "missing_dispute",
+          severity: SEVERITY_BY_TYPE.missing_dispute,
+          dedupe_key: dedupeKey.missingDispute(ws, ev.external_id),
+          financial_event_id: ev.id,
+          ledger_entry_id: null,
+          subject_external_id: ev.external_id,
+          evidence: {
+            rule: "missing_dispute",
+            stripe: { ...sideOf(ev), disputed_charge: ev.parent_external_id },
+            ledger: null,
+            message: `Lost dispute ${ev.external_id} (${displayAmount(ev.amount_minor, ev.currency)}) has no ledger entry — the loss is unrecorded.`,
+          },
+        });
       } else {
         // Rule 3 — refund exists, no ledger refund.
         incidents.push({
@@ -249,6 +276,58 @@ export function reconcile(
         incidentEventIds.push(ev.id);
       }
     }
+  }
+
+  // Rule 7 — a subscription whose billing period ended with no charge.
+  //
+  // This is the one rule that isn't two-sided: there is nothing to match,
+  // because the defect IS the absence. Every other rule compares two records;
+  // this compares an expectation against silence.
+  for (const sub of opts.subscriptions ?? []) {
+    // Only a live subscription is owed a charge. Canceled/paused legitimately
+    // stop billing; trialing legitimately bills nothing yet.
+    if (sub.status !== "active" && sub.status !== "past_due") continue;
+    if (!sub.current_period_end) continue;
+
+    const periodEnd = new Date(sub.current_period_end).getTime();
+    if (Number.isNaN(periodEnd)) continue;
+    // Same grace as the other "missing" rules: a renewal that just came due
+    // hasn't had a fair chance to arrive.
+    if (periodEnd > cutoff) continue;
+
+    const periodStart = sub.current_period_start ? new Date(sub.current_period_start).getTime() : 0;
+    const charged = events.some(
+      (e) =>
+        e.subscription_id === sub.external_id &&
+        e.event_type === "payment" &&
+        isSettled(e) &&
+        new Date(e.occurred_at).getTime() >= periodStart,
+    );
+    if (charged) continue;
+
+    incidents.push({
+      type: "missing_subscription_charge",
+      severity: SEVERITY_BY_TYPE.missing_subscription_charge,
+      dedupe_key: dedupeKey.missingSubscriptionCharge(ws, sub.external_id, sub.current_period_end),
+      financial_event_id: null,
+      ledger_entry_id: null,
+      subject_external_id: sub.external_id,
+      evidence: {
+        rule: "missing_subscription_charge",
+        subscription: {
+          id: sub.id,
+          external_id: sub.external_id,
+          status: sub.status,
+          interval: sub.interval,
+          amount_minor: sub.amount_minor,
+          currency: sub.currency,
+          current_period_start: sub.current_period_start,
+          current_period_end: sub.current_period_end,
+        },
+        expected_minor: sub.amount_minor,
+        message: `Subscription ${sub.external_id} (${displayAmount(sub.amount_minor, sub.currency)}/${sub.interval ?? "period"}) is ${sub.status} but its period ended ${sub.current_period_end} with no charge — uncollected revenue.`,
+      },
+    });
   }
 
   return { incidents, cleanEventIds, incidentEventIds };

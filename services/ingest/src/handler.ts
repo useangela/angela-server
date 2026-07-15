@@ -108,9 +108,8 @@ export async function ingestClientEvents(
 
 async function ingestOne(db: any, workspaceId: string, environment: string, e: any): Promise<{ dedup: boolean }> {
   if (e?.side !== "processor" && e?.side !== "ledger") throw new Error("invalid side");
-  if (e.event_type !== "payment" && e.event_type !== "refund" && e.event_type !== "payout") {
-    throw new Error("invalid event_type");
-  }
+  const KINDS = ["payment", "refund", "dispute", "payout", "subscription"];
+  if (!KINDS.includes(e.event_type)) throw new Error("invalid event_type");
   if (!e.reference) throw new Error("missing reference");
   const minor = e.amount?.minor;
   if (minor == null || !/^-?\d+$/.test(String(minor))) throw new Error("invalid amount.minor (integer minor units required)");
@@ -133,6 +132,57 @@ async function ingestOne(db: any, workspaceId: string, environment: string, e: a
     throw new Error(raw.error.message);
   }
   const rawId = raw.data.id as string;
+
+  try {
+    return await writeEntity(db, workspaceId, environment, e, { rawId, source, currency, amountMinor, occurredAt });
+  } catch (err) {
+    // The dedupe marker must not outlive the write it is marking. raw_events is
+    // committed first, so a failed entity write would otherwise leave a marker
+    // that makes every retry of this event return dedup:true — reported as
+    // "accepted" while the event is silently lost for good.
+    await db.from("raw_events").delete().eq("id", rawId);
+    throw err;
+  }
+}
+
+interface WriteCtx {
+  rawId: string;
+  source: string;
+  currency: string;
+  amountMinor: string;
+  occurredAt: string;
+}
+
+async function writeEntity(
+  db: any,
+  workspaceId: string,
+  environment: string,
+  e: any,
+  { rawId, source, currency, amountMinor, occurredAt }: WriteCtx,
+): Promise<{ dedup: boolean }> {
+  if (e.side === "processor" && e.event_type === "subscription") {
+    // Not money movement — the container a charge is expected to arrive in.
+    const up = await db.from("subscriptions").upsert(
+      {
+        workspace_id: workspaceId,
+        environment,
+        source,
+        external_id: String(e.external_id ?? e.reference),
+        status: e.status ?? "active",
+        interval: e.interval ?? null,
+        amount_minor: amountMinor,
+        currency,
+        current_period_start: e.current_period_start ?? null,
+        current_period_end: e.current_period_end ?? null,
+        trace_id: e.trace_id ?? null,
+        occurred_at: occurredAt,
+        raw_event_id: rawId,
+      },
+      { onConflict: "workspace_id,source,external_id" },
+    );
+    if (up.error) throw new Error(up.error.message);
+    return { dedup: false };
+  }
 
   if (e.side === "processor" && e.event_type === "payout") {
     // Payouts land in their own table (processor → bank).
@@ -162,7 +212,8 @@ async function ingestOne(db: any, workspaceId: string, environment: string, e: a
         source,
         event_type: e.event_type,
         external_id: String(e.reference),
-        parent_external_id: null,
+        // Disputes and refunds point back at the charge they act on.
+        parent_external_id: e.parent_external_id ?? null,
         amount_minor: amountMinor,
         fee_minor: e.fee?.minor != null ? String(e.fee.minor) : null,
         currency,
@@ -170,6 +221,7 @@ async function ingestOne(db: any, workspaceId: string, environment: string, e: a
         occurred_at: occurredAt,
         trace_id: e.trace_id ?? null,
         payout_id: e.payout_id ?? null,
+        subscription_id: e.subscription_id ?? null,
         raw_event_id: rawId,
       },
       { onConflict: "workspace_id,source,event_type,external_id" },
