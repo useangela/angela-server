@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
 import type { Subscription, FinancialEvent, Incident } from "@/lib/db";
 import { fmtAmount, fmtDate, TYPE_LABEL } from "@/lib/format";
+import EventsTable from "../../_components/EventsTable";
 
 export const dynamic = "force-dynamic";
 
@@ -80,37 +81,9 @@ export default async function SubscriptionDetail({ params }: { params: { id: str
       </div>
 
       <div className="section-title">Transactions ({events.length})</div>
-      <div className="table-wrap">
-        {events.length === 0 ? (
-          <p className="empty">No charges recorded against this subscription yet.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr><th>Type</th><th>ID</th><th className="num">Amount</th><th>Status</th><th>Reconciled</th><th>Occurred</th></tr>
-            </thead>
-            <tbody>
-              {events.map((e) => (
-                <tr key={e.id}>
-                  <td style={{ textTransform: "capitalize" }}>{e.event_type}</td>
-                  <td>
-                    <Link href={`/transactions/${encodeURIComponent(e.trace_id ?? e.external_id)}`} className="idcode">
-                      {e.external_id}
-                    </Link>
-                  </td>
-                  <td className="num">{fmtAmount(e.amount_minor, e.currency)}</td>
-                  <td className="muted">{e.status}</td>
-                  <td>
-                    {e.reconciled_at
-                      ? <span className="status status-resolved">matched</span>
-                      : <span className="status status-open">unmatched</span>}
-                  </td>
-                  <td className="muted mono small">{fmtDate(e.occurred_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {/* Same rows as Events, so it reuses EventsTable: one clickable-row behaviour
+          to maintain, and a charge here opens the same flow graph it does there. */}
+      <EventsTable rows={events} emptyText="No charges recorded against this subscription yet." />
     </>
   );
 }

@@ -5,7 +5,16 @@ import { useRouter } from "next/navigation";
 import type { FinancialEvent } from "@/lib/db";
 import { fmtAmount, fmtDate } from "@/lib/format";
 
-export default function EventsTable({ rows, filtered = false }: { rows: FinancialEvent[]; filtered?: boolean }) {
+export default function EventsTable({
+  rows,
+  filtered = false,
+  emptyText = "No events yet.",
+}: {
+  rows: FinancialEvent[];
+  filtered?: boolean;
+  /** Wording for the unfiltered empty state — callers scoped to one entity say what's missing there. */
+  emptyText?: string;
+}) {
   const router = useRouter();
   if (rows.length === 0) {
     // "No events yet" is only true when nothing is filtered — otherwise it reads
@@ -19,7 +28,7 @@ export default function EventsTable({ rows, filtered = false }: { rows: Financia
               <Link href="/events">Clear filters</Link>
             </>
           ) : (
-            "No events yet."
+            emptyText
           )}
         </p>
       </div>

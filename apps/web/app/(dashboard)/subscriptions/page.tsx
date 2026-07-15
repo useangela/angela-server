@@ -1,24 +1,20 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
 import type { Subscription } from "@/lib/db";
-import { fmtAmount, fmtDate } from "@/lib/format";
+import SubscriptionFilters from "../_components/SubscriptionFilters";
+import SubscriptionsTable, { type SubscriptionRow } from "../_components/SubscriptionsTable";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
 
-const STATUS_CLASS: Record<string, string> = {
-  active: "status-resolved",
-  trialing: "status-resolved",
-  past_due: "status-open",
-  paused: "status-ignored",
-  canceled: "status-ignored",
-};
+/** Live enough to owe money. A canceled or paused subscription owes nothing, and
+ *  a trial hasn't promised a charge yet — same rule the engine reconciles by. */
+const OWING = ["active", "past_due"];
 
 export default async function SubscriptionsPage({
   searchParams,
 }: {
-  searchParams: { status?: string; q?: string; page?: string };
+  searchParams: { status?: string; q?: string; interval?: string; due?: string; page?: string };
 }) {
   const ws = await getActiveWorkspace();
   if (!ws) return null;
@@ -27,22 +23,67 @@ export default async function SubscriptionsPage({
 
   const page = Math.max(1, parseInt(searchParams.page ?? "1", 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
+  const nowIso = new Date().toISOString();
 
   let query = supabase
     .from("subscriptions")
     .select("*", { count: "exact" })
     .eq("workspace_id", ws.id)
     .eq("environment", environment);
-  if (searchParams.status) query = query.eq("status", searchParams.status);
-  if (searchParams.q) query = query.ilike("external_id", `%${searchParams.q}%`);
-  query = query.order("current_period_end", { ascending: false, nullsFirst: false }).range(from, from + PAGE_SIZE - 1);
 
-  const { data, count } = await query;
+  if (searchParams.status) query = query.eq("status", searchParams.status);
+  if (searchParams.interval) query = query.eq("interval", searchParams.interval);
+  if (searchParams.q) query = query.ilike("external_id", `%${searchParams.q}%`);
+  // "Due" has to be part of the query, not a filter applied to the page: filtering
+  // after range() would page over the unfiltered set and drop matches off the end.
+  if (searchParams.due === "1") {
+    query = query.in("status", OWING).not("current_period_end", "is", null).lt("current_period_end", nowIso);
+  }
+
+  query = query
+    .order("current_period_end", { ascending: false, nullsFirst: false })
+    .range(from, from + PAGE_SIZE - 1);
+
+  // Options are built from the values that actually exist, so the selects never
+  // offer a choice that returns nothing.
+  const facets = supabase
+    .from("subscriptions")
+    .select("status, interval")
+    .eq("workspace_id", ws.id)
+    .eq("environment", environment);
+
+  // Counted across the whole workspace, not the current page: a headline derived
+  // from 25 visible rows would understate the money at stake on every page but
+  // the first, and read as fact.
+  const dueCount = supabase
+    .from("subscriptions")
+    .select("id", { count: "exact", head: true })
+    .eq("workspace_id", ws.id)
+    .eq("environment", environment)
+    .in("status", OWING)
+    .not("current_period_end", "is", null)
+    .lt("current_period_end", nowIso);
+
+  const [{ data, count }, { data: facetRows }, { count: dueTotal }] = await Promise.all([query, facets, dueCount]);
+
   const rows = (data ?? []) as Subscription[];
   const total = count ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const filtered = Boolean(searchParams.status || searchParams.q);
+  const filtered = Boolean(searchParams.status || searchParams.q || searchParams.interval || searchParams.due);
+
+  const statuses = [...new Set((facetRows ?? []).map((r: { status: string }) => r.status).filter(Boolean))].sort();
+  const intervals = [...new Set((facetRows ?? []).map((r: { interval: string | null }) => r.interval).filter(Boolean) as string[])].sort();
+
   const now = Date.now();
+  const withOverdue: SubscriptionRow[] = rows.map((s) => ({
+    ...s,
+    overdue:
+      OWING.includes(s.status) &&
+      s.current_period_end != null &&
+      new Date(s.current_period_end).getTime() < now,
+  }));
+
+  const due = dueTotal ?? 0;
 
   return (
     <>
@@ -50,64 +91,14 @@ export default async function SubscriptionsPage({
         <div>
           <h1>Subscriptions</h1>
           <div className="sub">
-            {total} subscription{total === 1 ? "" : "s"} — click one to see its charges
+            {total} subscription{total === 1 ? "" : "s"}
+            {due > 0 && ` — ${due} past due with no charge`}
           </div>
         </div>
       </div>
 
-      <div className="table-wrap">
-        {rows.length === 0 ? (
-          <p className="empty">
-            {filtered ? (
-              <>No subscriptions match these filters. <Link href="/subscriptions">Clear filters</Link></>
-            ) : (
-              "No subscriptions yet. Record them with fi.processor.recordSubscription(…)."
-            )}
-          </p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Subscription</th><th>Status</th><th className="num">Amount</th>
-                <th>Interval</th><th>Period ends</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((s) => {
-                // Overdue = live, but the period ended and we're past it.
-                const overdue =
-                  (s.status === "active" || s.status === "past_due") &&
-                  s.current_period_end != null &&
-                  new Date(s.current_period_end).getTime() < now;
-                return (
-                  <tr key={s.id}>
-                    <td>
-                      <Link href={`/subscriptions/${encodeURIComponent(s.external_id)}`} className="idcode">
-                        {s.external_id}
-                      </Link>
-                    </td>
-                    <td><span className={`status ${STATUS_CLASS[s.status] ?? "status-ignored"}`}>{s.status.replace(/_/g, " ")}</span></td>
-                    <td className="num">{fmtAmount(s.amount_minor, s.currency)}</td>
-                    <td className="muted">{s.interval ? `/ ${s.interval}` : "—"}</td>
-                    <td className={overdue ? "" : "muted"}>
-                      <span className="mono small">{fmtDate(s.current_period_end)}</span>
-                      {overdue && <span className="you" style={{ marginLeft: 8 }}>due</span>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {pages > 1 && (
-        <div className="pager" style={{ marginTop: 14, justifyContent: "flex-end" }}>
-          <Link href={`/subscriptions?page=${Math.max(1, page - 1)}`} className="pager-btn" aria-disabled={page <= 1}>←</Link>
-          <span className="pager-info">{page} / {pages}</span>
-          <Link href={`/subscriptions?page=${Math.min(pages, page + 1)}`} className="pager-btn" aria-disabled={page >= pages}>→</Link>
-        </div>
-      )}
+      <SubscriptionFilters page={page} pages={pages} statuses={statuses} intervals={intervals} />
+      <SubscriptionsTable rows={withOverdue} filtered={filtered} />
     </>
   );
 }
