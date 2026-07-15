@@ -5,6 +5,9 @@ import { fmtDate } from "@/lib/format";
 import { dismissNewKey } from "./actions";
 import RevokeKey from "../_components/RevokeKey";
 import CreateKey from "../_components/CreateKey";
+import IntegrationGuide from "../_components/IntegrationGuide";
+import { STACKS } from "@/lib/snippets";
+import { highlight } from "@/lib/highlight";
 
 export const dynamic = "force-dynamic";
 
@@ -19,38 +22,6 @@ interface ApiKeyRow {
   created_at: string;
   last_used_at: string | null;
 }
-
-const INSTALL = `npm install @fin-integrity/node stripe`;
-
-const QUICKSTART = `import Stripe from "stripe";
-import { init, instrumentStripe } from "@fin-integrity/node";
-
-const fi = init({ apiKey: process.env.FIN_INTEGRITY_KEY });
-
-// 1) auto-capture the processor side by wrapping your Stripe client
-const stripe = instrumentStripe(new Stripe(process.env.STRIPE_KEY), fi);
-await stripe.charges.create({
-  amount: 4999, currency: "usd", metadata: { reference: "order_10432" },
-});
-
-// 2) report the ledger side where you write to your own books
-fi.ledger.record({
-  type: "payment",
-  reference: "order_10432",        // the shared key both sides agree on
-  external_id: journalEntry.id,
-  amount: { minor: 4999, currency: "usd" },
-});
-
-await fi.flush(); // in serverless, drain before the function returns`;
-
-const GENERIC = `// Any processor works — capture the processor side explicitly:
-fi.processor.record({
-  type: "payment",
-  source: "adyen",
-  reference: "order_10432",
-  external_id: "8536214598321",
-  amount: { minor: 4999, currency: "usd" },
-});`;
 
 export default async function DevelopersPage({
   searchParams,
@@ -74,6 +45,16 @@ export default async function DevelopersPage({
     .order("created_at", { ascending: false });
   const rows = (data ?? []) as ApiKeyRow[];
   const newKey = cookies().get("fi_new_key")?.value;
+
+  // Highlight every stack server-side once; the tabs then switch instantly.
+  const stacks = await Promise.all(
+    STACKS.map(async (s) => ({
+      id: s.id,
+      label: s.label,
+      installHtml: await highlight(s.install, "bash"),
+      codeHtml: await highlight(s.code, s.lang),
+    })),
+  );
 
   return (
     <>
@@ -136,20 +117,13 @@ export default async function DevelopersPage({
 
       <div className="section-title">Integration</div>
       <div className="guide">
-        <div className="guide-step"><span className="guide-n">1</span> Install the SDK</div>
-        <pre className="codeblock">{INSTALL}</pre>
-
-        <div className="guide-step"><span className="guide-n">2</span> Initialize and capture both sides</div>
-        <pre className="codeblock">{QUICKSTART}</pre>
-
-        <div className="guide-step"><span className="guide-n">3</span> Any processor, not just Stripe</div>
-        <pre className="codeblock">{GENERIC}</pre>
+        <IntegrationGuide stacks={stacks} />
 
         <p className="muted small" style={{ marginTop: 14 }}>
           Set <code className="idcode">FIN_INTEGRITY_KEY</code> to a key above.
           Point <code className="idcode">endpoint</code> at your ingest URL
-          (locally <code className="idcode">http://localhost:3005</code>). Full docs &amp; source:{" "}
-          <a href="https://github.com/HatemSaadallah/fin-integrity-node" target="_blank" rel="noreferrer">github.com/HatemSaadallah/fin-integrity-node</a>.
+          (locally <code className="idcode">http://localhost:3005</code>). Full docs:{" "}
+          <a href="https://hatemsaadallah.github.io/fin-integrity-docs/" target="_blank" rel="noreferrer">fin-integrity docs</a>.
         </p>
       </div>
     </>

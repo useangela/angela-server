@@ -378,6 +378,18 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .codeblock { background: #0f1424; color: #d7def0; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; margin: 0 0 18px; }
 .codeblock.key { color: #8ef0c4; font-size: 14px; user-select: all; }
 :root[data-theme="dark"] .codeblock { background: #090c15; }
+
+/* ===== Stack picker ===== */
+.stack-tabs { display: flex; gap: 4px; flex-wrap: wrap; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 4px; margin-bottom: 18px; }
+.stack-tab { font-size: 12.5px; font-weight: 600; color: var(--muted); background: none; border: none; padding: 6px 12px; border-radius: 7px; cursor: pointer; font-family: var(--sans); white-space: nowrap; }
+.stack-tab:hover { color: var(--ink); }
+.stack-tab.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px var(--shadow); }
+
+/* ===== Syntax highlighting (shiki) =====
+   The wrapper already paints the dark background in both app themes, so shiki
+   only supplies token colours. */
+.codeblock .shiki { background: transparent !important; margin: 0; padding: 0; font-family: var(--mono); }
+.codeblock .shiki code { font-family: var(--mono); display: block; background: transparent; }
 .reveal-box { background: var(--ok-bg); border: 1px solid var(--ok-border); border-radius: 12px; padding: 18px; margin-bottom: 20px; }
 .reveal-title { font-weight: 600; font-size: 14px; margin-bottom: 10px; color: var(--ok); }
 .reveal-box .codeblock { margin-bottom: 14px; }
