@@ -1,56 +1,52 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace } from "@/lib/workspace";
 import type { FinancialEvent } from "@/lib/db";
-import { fmtAmount, fmtDate } from "@/lib/format";
+import EventsTable from "../_components/EventsTable";
+import EventsFilters from "../_components/EventsFilters";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 25;
 
-export default async function EventsPage() {
+interface SP {
+  type?: string;
+  status?: string;
+  rec?: string;
+  q?: string;
+  page?: string;
+}
+
+export default async function EventsPage({ searchParams }: { searchParams: SP }) {
   const ws = await getActiveWorkspace();
   if (!ws) return null;
   const supabase = createClient();
-  const { data } = await supabase.from("financial_events").select("*").eq("workspace_id", ws.id).order("occurred_at", { ascending: false });
+
+  const page = Math.max(1, parseInt(searchParams.page ?? "1", 10) || 1);
+  const from = (page - 1) * PAGE_SIZE;
+
+  // Server-side filter + paginate: only a page of rows leaves the DB.
+  let query = supabase.from("financial_events").select("*", { count: "exact" }).eq("workspace_id", ws.id);
+  if (searchParams.type) query = query.eq("event_type", searchParams.type);
+  if (searchParams.status) query = query.eq("status", searchParams.status);
+  if (searchParams.rec === "matched") query = query.not("reconciled_at", "is", null);
+  if (searchParams.rec === "pending") query = query.is("reconciled_at", null);
+  if (searchParams.q) query = query.ilike("external_id", `%${searchParams.q}%`);
+  query = query.order("occurred_at", { ascending: false }).range(from, from + PAGE_SIZE - 1);
+
+  const { data, count } = await query;
   const rows = (data ?? []) as FinancialEvent[];
+  const total = count ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Processor events</h1>
-          <div className="sub">Normalized payments &amp; refunds from your connected payment provider</div>
+          <div className="sub">{total} event{total === 1 ? "" : "s"} — click a row to trace the transaction</div>
         </div>
       </div>
-      <div className="table-wrap">
-        {rows.length === 0 ? (
-          <p className="empty">No events yet.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr><th>Type</th><th>ID</th><th className="num">Amount</th><th>Status</th><th>Reconciled</th><th>Occurred</th></tr>
-            </thead>
-            <tbody>
-              {rows.map((e) => (
-                <tr key={e.id}>
-                  <td style={{ textTransform: "capitalize" }}>{e.event_type}</td>
-                  <td>
-                    <Link href={`/transactions/${encodeURIComponent(e.trace_id ?? e.external_id)}`} className="idcode" title="View transaction flow">
-                      {e.external_id}
-                    </Link>
-                  </td>
-                  <td className="num">{fmtAmount(e.amount_minor, e.currency)}</td>
-                  <td className="muted">{e.status}</td>
-                  <td>
-                    {e.reconciled_at
-                      ? <span className="status status-resolved">matched</span>
-                      : <span className="status status-open">pending</span>}
-                  </td>
-                  <td className="muted mono small">{fmtDate(e.occurred_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <EventsFilters page={page} pages={pages} />
+      <EventsTable rows={rows} />
     </>
   );
 }

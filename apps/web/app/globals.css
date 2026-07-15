@@ -266,6 +266,19 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .toggle { width: 34px; height: 20px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-strong); position: relative; }
 .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
 
+/* ===== Filters bar (events) ===== */
+.filters-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+.filters-search { flex: 1; min-width: 180px; }
+.filter-input { width: 100%; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 9px; padding: 8px 12px; font-size: 13px; color: var(--ink); font-family: var(--sans); }
+.filter-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.filter-select { background: var(--surface); border: 1px solid var(--border-strong); border-radius: 9px; padding: 8px 12px; font-size: 13px; color: var(--ink); font-family: var(--sans); cursor: pointer; }
+.filter-select:focus { outline: none; border-color: var(--accent); }
+.pager { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.pager-btn { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2); cursor: pointer; font-size: 15px; display: grid; place-items: center; }
+.pager-btn:hover:not(:disabled) { background: var(--surface-2); }
+.pager-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.pager-info { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 42px; text-align: center; }
+
 /* ===== Incident disposition control ===== */
 .dispo { display: inline-flex; align-items: center; gap: 5px; }
 .dispo-btn { background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 3px 7px; cursor: pointer; font-size: 13px; line-height: 1; opacity: 0.6; filter: grayscale(0.5); font-family: var(--sans); }

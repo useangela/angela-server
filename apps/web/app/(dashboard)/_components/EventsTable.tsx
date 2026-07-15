@@ -1,0 +1,46 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import type { FinancialEvent } from "@/lib/db";
+import { fmtAmount, fmtDate } from "@/lib/format";
+
+export default function EventsTable({ rows }: { rows: FinancialEvent[] }) {
+  const router = useRouter();
+  if (rows.length === 0) {
+    return (
+      <div className="table-wrap">
+        <p className="empty">No events yet.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Type</th><th>ID</th><th className="num">Amount</th><th>Status</th><th>Reconciled</th><th>Occurred</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((e) => (
+            <tr
+              key={e.id}
+              onClick={() => router.push(`/transactions/${encodeURIComponent(e.trace_id ?? e.external_id)}`)}
+              style={{ cursor: "pointer" }}
+              title="View transaction flow"
+            >
+              <td style={{ textTransform: "capitalize" }}>{e.event_type}</td>
+              <td><span className="idcode">{e.external_id}</span></td>
+              <td className="num">{fmtAmount(e.amount_minor, e.currency)}</td>
+              <td className="muted">{e.status}</td>
+              <td>
+                {e.reconciled_at
+                  ? <span className="status status-resolved">matched</span>
+                  : <span className="status status-open">pending</span>}
+              </td>
+              <td className="muted mono small">{fmtDate(e.occurred_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

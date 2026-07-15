@@ -63,7 +63,8 @@ export default async function TransactionPage({ params }: { params: { key: strin
   const feSorted = [...fes].sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
   feSorted.forEach((f) => {
     const fee = f.fee_minor ? ` · fee ${fmtAmount(f.fee_minor, f.currency)}` : "";
-    nodes.push({ id: `f-${f.id}`, layer: 1, kind: "processor", title: f.event_type, subtitle: f.external_id, meta: `${fmtAmount(f.amount_minor, f.currency)}${fee}`, ts: f.occurred_at, defect: defectOf(feDefect.get(f.id)) });
+    const processor = f.source ? f.source.charAt(0).toUpperCase() + f.source.slice(1) : "Processor";
+    nodes.push({ id: `f-${f.id}`, layer: 1, kind: "processor", title: `${processor} ${f.event_type}`, subtitle: f.external_id, meta: `${fmtAmount(f.amount_minor, f.currency)}${fee}`, ts: f.occurred_at, defect: defectOf(feDefect.get(f.id)) });
   });
   if (clientSorted.length && feSorted.length) {
     edges.push({ from: `c-${clientSorted[clientSorted.length - 1]!.id}`, to: `f-${feSorted[0]!.id}` });

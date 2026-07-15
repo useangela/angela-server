@@ -27,6 +27,7 @@ export interface Incident {
 
 export interface FinancialEvent {
   id: string;
+  source: string;
   event_type: "payment" | "refund";
   external_id: string;
   parent_external_id: string | null;
