@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
 import type { FinancialEvent, LedgerEntry, ClientEvent, Payout, Incident } from "@/lib/db";
 import { fmtAmount, fmtDate, TYPE_LABEL } from "@/lib/format";
 import TransactionGraph, { type FlowNode, type FlowEdge } from "../../_components/TransactionGraph";
@@ -12,12 +12,13 @@ export default async function TransactionPage({ params }: { params: { key: strin
   const ws = await getActiveWorkspace();
   if (!ws) return null;
   const supabase = createClient();
+  const environment = await getActiveEnvironment(ws.id);
 
   const [clientRes, feRes, leRes, poTraceRes] = await Promise.all([
-    supabase.from("client_events").select("*").eq("workspace_id", ws.id).eq("trace_id", key),
-    supabase.from("financial_events").select("*").eq("workspace_id", ws.id).or(`trace_id.eq.${key},external_id.eq.${key}`),
-    supabase.from("ledger_entries").select("*").eq("workspace_id", ws.id).or(`trace_id.eq.${key},external_ref.eq.${key}`),
-    supabase.from("payouts").select("*").eq("workspace_id", ws.id).eq("trace_id", key),
+    supabase.from("client_events").select("*").eq("workspace_id", ws.id).eq("environment", environment).eq("trace_id", key),
+    supabase.from("financial_events").select("*").eq("workspace_id", ws.id).eq("environment", environment).or(`trace_id.eq.${key},external_id.eq.${key}`),
+    supabase.from("ledger_entries").select("*").eq("workspace_id", ws.id).eq("environment", environment).or(`trace_id.eq.${key},external_ref.eq.${key}`),
+    supabase.from("payouts").select("*").eq("workspace_id", ws.id).eq("environment", environment).eq("trace_id", key),
   ]);
 
   const clients = (clientRes.data ?? []) as ClientEvent[];
@@ -28,7 +29,7 @@ export default async function TransactionPage({ params }: { params: { key: strin
   const payoutIds = Array.from(new Set(fes.map((f) => f.payout_id).filter(Boolean) as string[]));
   let payouts = (poTraceRes.data ?? []) as Payout[];
   if (payoutIds.length) {
-    const extra = await supabase.from("payouts").select("*").eq("workspace_id", ws.id).in("external_id", payoutIds);
+    const extra = await supabase.from("payouts").select("*").eq("workspace_id", ws.id).eq("environment", environment).in("external_id", payoutIds);
     for (const p of (extra.data ?? []) as Payout[]) {
       if (!payouts.some((x) => x.id === p.id)) payouts.push(p);
     }

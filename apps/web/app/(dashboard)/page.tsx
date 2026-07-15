@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
 import type { Incident, ReconciliationRun } from "@/lib/db";
 import { SEVERITY_ORDER, SEVERITY_VARS, fmtDate } from "@/lib/format";
 import IncidentTable from "./_components/IncidentTable";
@@ -11,11 +11,12 @@ export default async function Overview() {
   const ws = await getActiveWorkspace();
   if (!ws) return null;
   const supabase = createClient();
+  const environment = await getActiveEnvironment(ws.id);
   const [{ data: incidents }, { data: runs }, evTotal, evReconciled] = await Promise.all([
-    supabase.from("incidents").select("*").eq("workspace_id", ws.id).order("created_at", { ascending: false }),
+    supabase.from("incidents").select("*").eq("workspace_id", ws.id).eq("environment", environment).order("created_at", { ascending: false }),
     supabase.from("reconciliation_runs").select("*").eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(1),
-    supabase.from("financial_events").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
-    supabase.from("financial_events").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).not("reconciled_at", "is", null),
+    supabase.from("financial_events").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).eq("environment", environment),
+    supabase.from("financial_events").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).eq("environment", environment).not("reconciled_at", "is", null),
   ]);
 
   const rows = (incidents ?? []) as Incident[];

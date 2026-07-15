@@ -13,14 +13,19 @@ export async function createApiKey(formData: FormData) {
   if (!ws) redirect("/onboarding");
 
   const name = String(formData.get("name") ?? "").trim() || "default";
-  const environment = String(formData.get("environment") ?? "test") === "live" ? "live" : "test";
   const kind = String(formData.get("kind") ?? "secret") === "publishable" ? "publishable" : "secret";
-  const { key, prefix, hash, masked } = generateApiKey(environment, kind);
+  const envSlug = String(formData.get("env_slug") ?? "test").trim() || "test";
+  // The key STRING carries a fixed-length mode (test|live) so the 18-char prefix
+  // lookup stays valid for any env name; env_slug is the workspace environment
+  // the key writes into, and is what ingest stamps on every record.
+  const mode = envSlug === "production" ? "live" : "test";
+  const { key, prefix, hash, masked } = generateApiKey(mode, kind);
 
   const svc = serviceClient();
   const { error } = await svc.from("api_keys").insert({
     workspace_id: ws.id,
-    environment,
+    environment: mode,
+    env_slug: envSlug,
     kind,
     name,
     key_prefix: prefix,

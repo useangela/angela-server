@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace, getEnvironments, getActiveEnvironment } from "@/lib/workspace";
 import { fmtDate } from "@/lib/format";
 import { createApiKey, dismissNewKey } from "./actions";
 import RevokeKey from "../_components/RevokeKey";
@@ -11,6 +11,7 @@ interface ApiKeyRow {
   id: string;
   name: string | null;
   environment: string;
+  env_slug: string;
   kind: string;
   masked_display: string;
   status: string;
@@ -58,10 +59,13 @@ export default async function DevelopersPage({
   const ws = await getActiveWorkspace();
   if (!ws) return null;
 
+  const envs = await getEnvironments(ws.id);
+  const activeEnv = await getActiveEnvironment(ws.id);
+
   const supabase = createClient();
   const { data } = await supabase
     .from("api_keys")
-    .select("id,name,environment,kind,masked_display,status,created_at,last_used_at")
+    .select("id,name,environment,env_slug,kind,masked_display,status,created_at,last_used_at")
     .eq("workspace_id", ws.id)
     .order("created_at", { ascending: false });
   const rows = (data ?? []) as ApiKeyRow[];
@@ -95,9 +99,10 @@ export default async function DevelopersPage({
             <option value="secret">Secret — backend</option>
             <option value="publishable">Publishable — browser</option>
           </select>
-          <select name="environment" defaultValue="test">
-            <option value="test">Test</option>
-            <option value="live">Live</option>
+          <select name="env_slug" defaultValue={activeEnv}>
+            {envs.map((e) => (
+              <option key={e.slug} value={e.slug}>{e.name}</option>
+            ))}
           </select>
           <button type="submit" className="btn-primary">Create key</button>
         </form>
@@ -122,7 +127,7 @@ export default async function DevelopersPage({
                 <tr key={k.id}>
                   <td>{k.name ?? "—"}</td>
                   <td><span className="chip">{k.kind === "publishable" ? "publishable" : "secret"}</span></td>
-                  <td><span className="chip">{k.environment}</span></td>
+                  <td><span className="chip">{k.env_slug ?? k.environment}</span></td>
                   <td><span className="idcode">{k.masked_display}</span></td>
                   <td className="muted mono small">{fmtDate(k.last_used_at)}</td>
                   <td>

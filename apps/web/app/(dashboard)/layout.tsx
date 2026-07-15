@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
-import { getUser, getActiveWorkspace, getWorkspaces } from "@/lib/workspace";
+import { getUser, getActiveWorkspace, getWorkspaces, getEnvironments, getActiveEnvironment } from "@/lib/workspace";
 import { createClient } from "@/lib/supabase/server";
 import { TYPE_LABEL } from "@/lib/format";
 import Sidebar from "./_components/Sidebar";
 import NotificationBell from "./_components/NotificationBell";
 import ThemeToggle from "./_components/ThemeToggle";
+import EnvSwitcher from "./_components/EnvSwitcher";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +17,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
   if (ws.onboarding_status !== "active") redirect("/onboarding");
 
   const workspaces = await getWorkspaces();
+  const envs = await getEnvironments(ws.id);
+  const activeEnv = await getActiveEnvironment(ws.id);
 
   const supabase = createClient();
   const { data: recent } = await supabase
     .from("incidents")
     .select("id,type,severity,subject_external_id,evidence,created_at")
     .eq("workspace_id", ws.id)
+    .eq("environment", activeEnv)
     .in("status", ["open", "reopened"])
     .order("created_at", { ascending: false })
     .limit(8);
@@ -44,6 +48,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       />
       <div className="content">
         <div className="topbar-bar">
+          <EnvSwitcher envs={envs} active={activeEnv} />
           <ThemeToggle />
           <NotificationBell items={notifications} />
         </div>

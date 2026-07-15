@@ -17,7 +17,7 @@ export async function ingest(authorization: string | undefined, rawBody: string)
 
   const { data: keyRow } = await db
     .from("api_keys")
-    .select("id, workspace_id, status")
+    .select("id, workspace_id, status, env_slug")
     .eq("key_prefix", keyPrefix(key))
     .eq("key_hash", hashApiKey(key))
     .maybeSingle();
@@ -25,6 +25,7 @@ export async function ingest(authorization: string | undefined, rawBody: string)
     return { statusCode: 401, body: { error: "invalid or revoked API key" } };
   }
   const workspaceId = keyRow.workspace_id as string;
+  const environment = (keyRow.env_slug as string) ?? "test";
   void db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", keyRow.id);
 
   let payload: any;
@@ -42,7 +43,7 @@ export async function ingest(authorization: string | undefined, rawBody: string)
   let rejected = 0;
   for (const e of events) {
     try {
-      const { dedup } = await ingestOne(db, workspaceId, e);
+      const { dedup } = await ingestOne(db, workspaceId, environment, e);
       results.push({ event_id: e?.event_id, status: "accepted", dedup });
       accepted++;
     } catch (err) {
@@ -66,7 +67,7 @@ export async function ingestClientEvents(
   }
   const { data: keyRow } = await db
     .from("api_keys")
-    .select("id, workspace_id, status, kind")
+    .select("id, workspace_id, status, kind, env_slug")
     .eq("key_prefix", keyPrefix(key))
     .eq("key_hash", hashApiKey(key))
     .maybeSingle();
@@ -74,6 +75,7 @@ export async function ingestClientEvents(
     return { statusCode: 401, body: { error: "invalid or revoked publishable key" } };
   }
   const workspaceId = keyRow.workspace_id as string;
+  const environment = (keyRow.env_slug as string) ?? "test";
 
   let payload: any;
   try {
@@ -90,6 +92,7 @@ export async function ingestClientEvents(
     if (!ev?.trace_id || !ev?.name) continue; // silently skip malformed breadcrumbs
     rows.push({
       workspace_id: workspaceId,
+      environment,
       trace_id: String(ev.trace_id),
       name: String(ev.name),
       reference: ev.reference != null ? String(ev.reference) : null,
@@ -103,7 +106,7 @@ export async function ingestClientEvents(
   return { statusCode: 200, body: { accepted: rows.length } };
 }
 
-async function ingestOne(db: any, workspaceId: string, e: any): Promise<{ dedup: boolean }> {
+async function ingestOne(db: any, workspaceId: string, environment: string, e: any): Promise<{ dedup: boolean }> {
   if (e?.side !== "processor" && e?.side !== "ledger") throw new Error("invalid side");
   if (e.event_type !== "payment" && e.event_type !== "refund" && e.event_type !== "payout") {
     throw new Error("invalid event_type");
@@ -136,6 +139,7 @@ async function ingestOne(db: any, workspaceId: string, e: any): Promise<{ dedup:
     const up = await db.from("payouts").upsert(
       {
         workspace_id: workspaceId,
+        environment,
         source,
         external_id: String(e.external_id ?? e.reference),
         amount_minor: amountMinor,
@@ -154,6 +158,7 @@ async function ingestOne(db: any, workspaceId: string, e: any): Promise<{ dedup:
     const up = await db.from("financial_events").upsert(
       {
         workspace_id: workspaceId,
+        environment,
         source,
         event_type: e.event_type,
         external_id: String(e.reference),
@@ -173,6 +178,7 @@ async function ingestOne(db: any, workspaceId: string, e: any): Promise<{ dedup:
   } else {
     const ins = await db.from("ledger_entries").insert({
       workspace_id: workspaceId,
+      environment,
       external_ref: String(e.reference),
       entry_type: e.event_type,
       amount_minor: amountMinor,

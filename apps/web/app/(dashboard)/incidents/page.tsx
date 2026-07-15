@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
 import type { Incident } from "@/lib/db";
 import IncidentTable from "../_components/IncidentTable";
 
@@ -9,7 +9,13 @@ export default async function IncidentsPage() {
   const ws = await getActiveWorkspace();
   if (!ws) return null;
   const supabase = createClient();
-  const { data } = await supabase.from("incidents").select("*").eq("workspace_id", ws.id).order("created_at", { ascending: false });
+  const environment = await getActiveEnvironment(ws.id);
+  const { data } = await supabase
+    .from("incidents")
+    .select("*")
+    .eq("workspace_id", ws.id)
+    .eq("environment", environment)
+    .order("created_at", { ascending: false });
   const rows = (data ?? []) as Incident[];
   return (
     <>

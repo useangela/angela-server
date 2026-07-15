@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
 import type { FinancialEvent } from "@/lib/db";
 import EventsTable from "../_components/EventsTable";
 import EventsFilters from "../_components/EventsFilters";
@@ -19,12 +19,17 @@ export default async function EventsPage({ searchParams }: { searchParams: SP })
   const ws = await getActiveWorkspace();
   if (!ws) return null;
   const supabase = createClient();
+  const environment = await getActiveEnvironment(ws.id);
 
   const page = Math.max(1, parseInt(searchParams.page ?? "1", 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
 
   // Server-side filter + paginate: only a page of rows leaves the DB.
-  let query = supabase.from("financial_events").select("*", { count: "exact" }).eq("workspace_id", ws.id);
+  let query = supabase
+    .from("financial_events")
+    .select("*", { count: "exact" })
+    .eq("workspace_id", ws.id)
+    .eq("environment", environment);
   if (searchParams.type) query = query.eq("event_type", searchParams.type);
   if (searchParams.status) query = query.eq("status", searchParams.status);
   if (searchParams.rec === "matched") query = query.not("reconciled_at", "is", null);

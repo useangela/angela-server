@@ -266,6 +266,15 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .toggle { width: 34px; height: 20px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-strong); position: relative; }
 .toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
 
+/* ===== Environment switcher ===== */
+.env-switch { display: inline-flex; gap: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 3px; }
+.env-chip { font-size: 12px; font-weight: 600; color: var(--muted); padding: 4px 11px; border-radius: 7px; text-decoration: none; white-space: nowrap; }
+.env-chip:hover { color: var(--ink); }
+.env-chip.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px var(--shadow); }
+/* Production reads hot even when inactive — you should never mistake it for test. */
+.env-chip.prod { color: var(--high); }
+.env-chip.prod.on { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-border); padding: 3px 10px; }
+
 /* ===== Filters bar (events) ===== */
 .filters-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
 .filters-search { flex: 1; min-width: 180px; }

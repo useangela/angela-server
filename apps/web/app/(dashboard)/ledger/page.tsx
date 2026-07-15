@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
 import type { LedgerEntry } from "@/lib/db";
 import { fmtAmount, fmtDate } from "@/lib/format";
 
@@ -9,7 +9,13 @@ export default async function LedgerPage() {
   const ws = await getActiveWorkspace();
   if (!ws) return null;
   const supabase = createClient();
-  const { data } = await supabase.from("ledger_entries").select("*").eq("workspace_id", ws.id).order("occurred_at", { ascending: false });
+  const environment = await getActiveEnvironment(ws.id);
+  const { data } = await supabase
+    .from("ledger_entries")
+    .select("*")
+    .eq("workspace_id", ws.id)
+    .eq("environment", environment)
+    .order("occurred_at", { ascending: false });
   const rows = (data ?? []) as LedgerEntry[];
   return (
     <>

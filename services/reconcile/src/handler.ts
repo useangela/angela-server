@@ -17,13 +17,16 @@ function hourBucket(d: Date): string {
 }
 
 export async function handler(
-  trigger?: { triggerKey?: string; workspaceId?: string },
+  trigger?: { triggerKey?: string; workspaceId?: string; environment?: string },
 ): Promise<ReconcileResult | null> {
   const env = getEnv();
   const db = getDb();
   const ws = trigger?.workspaceId ?? env.WORKSPACE_ID;
+  // Reconciliation is scoped to one environment — test traffic must never match
+  // against production. Each environment gets its own run per tick.
+  const environment = trigger?.environment ?? "test";
   const now = new Date();
-  const triggerKey = trigger?.triggerKey ?? hourBucket(now);
+  const triggerKey = trigger?.triggerKey ?? `${hourBucket(now)}:${environment}`;
   const lookbackStart = new Date(now.getTime() - env.RECONCILE_LOOKBACK_MINUTES * 60_000);
 
   // Open the run (idempotent per trigger_key).
@@ -53,11 +56,16 @@ export async function handler(
       .from("financial_events")
       .select("*")
       .eq("workspace_id", ws)
+      .eq("environment", environment)
       .or(`reconciled_at.is.null,occurred_at.gte.${lookbackStart.toISOString()}`);
     if (evRes.error) throw new Error(`load events: ${evRes.error.message}`);
     const events = (evRes.data ?? []) as FinancialEvent[];
 
-    const lgRes = await db.from("ledger_entries").select("*").eq("workspace_id", ws);
+    const lgRes = await db
+      .from("ledger_entries")
+      .select("*")
+      .eq("workspace_id", ws)
+      .eq("environment", environment);
     if (lgRes.error) throw new Error(`load ledgers: ${lgRes.error.message}`);
     const ledgers = (lgRes.data ?? []) as LedgerEntry[];
 
@@ -76,7 +84,8 @@ export async function handler(
     const exRes = await db
       .from("incidents")
       .select("id,dedupe_key,status")
-      .eq("workspace_id", ws);
+      .eq("workspace_id", ws)
+      .eq("environment", environment);
     if (exRes.error) throw new Error(`load incidents: ${exRes.error.message}`);
     const existing = new Map<string, { id: string; status: string }>();
     for (const row of (exRes.data ?? []) as { id: string; dedupe_key: string; status: string }[]) {
@@ -94,6 +103,7 @@ export async function handler(
       if (!ex) {
         toInsert.push({
           workspace_id: ws,
+          environment,
           type: inc.type,
           severity: inc.severity,
           status: "open",
