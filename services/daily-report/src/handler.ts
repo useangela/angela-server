@@ -28,18 +28,35 @@ export async function handler(trigger?: { workspaceId?: string }): Promise<Daily
 
   const out: DailyReportResult[] = [];
   for (const id of ids) {
-    const data = await buildReportData(id);
-    const pdf = await generatePdf(data);
-
-    // Recipient = workspace owner.
-    const owner = await db.from("workspaces").select("owner_user_id").eq("id", id).single();
-    const uid = owner.data?.owner_user_id as string | null;
-    let to: string | null = null;
-    if (uid) {
-      const u = await db.auth.admin.getUserById(uid);
-      to = u.data.user?.email ?? null;
+    // Recipients = whoever opted in (Settings → Notifications). Nobody opted in
+    // means nobody gets emailed — we don't mail people who never asked.
+    const prefs = await db
+      .from("notification_prefs")
+      .select("user_id")
+      .eq("workspace_id", id)
+      .eq("daily_report", true);
+    const recipients: string[] = [];
+    for (const p of (prefs.data ?? []) as { user_id: string }[]) {
+      const u = await db.auth.admin.getUserById(p.user_id);
+      const email = u.data.user?.email;
+      if (email) recipients.push(email);
     }
 
+    const data = await buildReportData(id);
+    if (recipients.length === 0) {
+      console.log(`[daily-report] ${data.workspaceName}: nobody subscribed — skipped`);
+      out.push({
+        workspaceId: id,
+        workspaceName: data.workspaceName,
+        to: null,
+        open: data.counts.open,
+        reconciled: data.counts.reconciled,
+        via: "skipped (no subscribers)",
+      });
+      continue;
+    }
+
+    const pdf = await generatePdf(data);
     const date = data.generatedAt.slice(0, 10);
     const slug = data.workspaceName.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
     const filename = `${slug}-${date}.pdf`;
@@ -47,24 +64,30 @@ export async function handler(trigger?: { workspaceId?: string }): Promise<Daily
       `<p>Daily reconciliation report for <strong>${data.workspaceName}</strong> (${date}).</p>` +
       `<p>${data.counts.open} open incident(s); ${data.counts.reconciled} records reconciled. Full report attached.</p>`;
 
-    const r = await sendReport({
-      to,
-      subject: `Reconciliation report — ${data.workspaceName} (${date})`,
-      html,
-      pdf,
-      filename,
-    });
+    // One send per subscriber — the PDF is built once and reused.
+    let last: { via: string; path?: string } = { via: "none" };
+    for (const to of recipients) {
+      last = await sendReport({
+        to,
+        subject: `Reconciliation report — ${data.workspaceName} (${date})`,
+        html,
+        pdf,
+        filename,
+      });
+    }
 
     out.push({
       workspaceId: id,
       workspaceName: data.workspaceName,
-      to,
+      to: recipients.join(", "),
       open: data.counts.open,
       reconciled: data.counts.reconciled,
-      via: r.via,
-      path: r.path,
+      via: last.via,
+      path: last.path,
     });
-    console.log(`[daily-report] ${data.workspaceName}: ${data.counts.open} open, ${data.counts.reconciled} reconciled → ${r.via}`);
+    console.log(
+      `[daily-report] ${data.workspaceName}: ${data.counts.open} open, ${data.counts.reconciled} reconciled → ${recipients.length} subscriber(s) via ${last.via}`,
+    );
   }
   return out;
 }

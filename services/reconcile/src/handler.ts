@@ -1,6 +1,55 @@
-import { getEnv, getDb } from "@fin/shared";
+import { getEnv, getDb, sendMail } from "@fin/shared";
 import type { FinancialEvent, LedgerEntry } from "@fin/shared";
 import { reconcile } from "./engine.js";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+/**
+ * Email whoever opted in (Settings → Notifications) that a run opened incidents.
+ * Best-effort: a failed send must never fail the reconciliation run.
+ */
+async function notifyNewIncidents(
+  db: any,
+  workspaceId: string,
+  environment: string,
+  created: number,
+  samples: { type: string; subject_external_id: string }[],
+): Promise<void> {
+  try {
+    const prefs = await db
+      .from("notification_prefs")
+      .select("user_id")
+      .eq("workspace_id", workspaceId)
+      .eq("incident_email", true);
+    const subs = (prefs.data ?? []) as { user_id: string }[];
+    if (subs.length === 0) return;
+
+    const wsRow = await db.from("workspaces").select("name").eq("id", workspaceId).maybeSingle();
+    const wsName = (wsRow.data?.name as string) ?? "your workspace";
+    const list = samples
+      .slice(0, 5)
+      .map((s) => `<li>${s.type.replace(/_/g, " ")} — <code>${s.subject_external_id}</code></li>`)
+      .join("");
+
+    const html =
+      `<p><strong>${created}</strong> new incident${created === 1 ? "" : "s"} in <strong>${wsName}</strong> (${environment}).</p>` +
+      `<ul>${list}</ul>` +
+      (created > 5 ? `<p>…and ${created - 5} more.</p>` : "");
+
+    for (const s of subs) {
+      const u = await db.auth.admin.getUserById(s.user_id);
+      const to = u.data.user?.email;
+      if (!to) continue;
+      await sendMail({
+        to,
+        subject: `${created} new incident${created === 1 ? "" : "s"} — ${wsName} (${environment})`,
+        html,
+      });
+    }
+  } catch (err) {
+    console.error("[reconcile] incident notification failed (run unaffected):", err);
+  }
+}
 
 export interface ReconcileResult {
   runId: string;
@@ -238,6 +287,19 @@ export async function handler(
         events: events.length,
         ledgers: ledgers.length,
       }).catch((e) => console.error("[reconcile] slack notify failed:", e));
+    }
+
+    if (created > 0) {
+      await notifyNewIncidents(
+        db,
+        ws,
+        environment,
+        created,
+        toInsert.map((i) => ({
+          type: String(i.type),
+          subject_external_id: String(i.subject_external_id ?? "—"),
+        })),
+      );
     }
 
     return {

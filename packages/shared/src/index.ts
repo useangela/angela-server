@@ -7,3 +7,4 @@ export * from "./keys.js";
 export * from "./db.js";
 export * from "./sqs.js";
 export * from "./storage.js";
+export * from "./mail.js";
