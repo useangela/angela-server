@@ -10,6 +10,7 @@ interface ApiKeyRow {
   id: string;
   name: string | null;
   environment: string;
+  kind: string;
   masked_display: string;
   status: string;
   created_at: string;
@@ -59,7 +60,7 @@ export default async function DevelopersPage({
   const supabase = createClient();
   const { data } = await supabase
     .from("api_keys")
-    .select("id,name,environment,masked_display,status,created_at,last_used_at")
+    .select("id,name,environment,kind,masked_display,status,created_at,last_used_at")
     .eq("workspace_id", ws.id)
     .order("created_at", { ascending: false });
   const rows = (data ?? []) as ApiKeyRow[];
@@ -89,12 +90,22 @@ export default async function DevelopersPage({
       <div className="invite-card">
         <form action={createApiKey} className="invite-bar">
           <input name="name" type="text" placeholder="Key name (e.g. prod backend)" />
+          <select name="kind" defaultValue="secret">
+            <option value="secret">Secret — backend</option>
+            <option value="publishable">Publishable — browser</option>
+          </select>
           <select name="environment" defaultValue="test">
             <option value="test">Test</option>
             <option value="live">Live</option>
           </select>
           <button type="submit" className="btn-primary">Create key</button>
         </form>
+        <p className="muted small" style={{ margin: "10px 2px 0" }}>
+          <b>Secret</b> keys (<code className="idcode">fi_sk_…</code>) ingest processor &amp; ledger events from your
+          backend — never expose them. <b>Publishable</b> keys (<code className="idcode">fi_pk_…</code>) are safe in
+          browser code and can only write client breadcrumbs for the{" "}
+          <a href="https://github.com/HatemSaadallah/fin-integrity-browser" target="_blank" rel="noreferrer">browser SDK</a>.
+        </p>
       </div>
 
       <div className="table-wrap">
@@ -103,12 +114,13 @@ export default async function DevelopersPage({
         ) : (
           <table>
             <thead>
-              <tr><th>Name</th><th>Env</th><th>Key</th><th>Last used</th><th>Status</th><th></th></tr>
+              <tr><th>Name</th><th>Kind</th><th>Env</th><th>Key</th><th>Last used</th><th>Status</th><th></th></tr>
             </thead>
             <tbody>
               {rows.map((k) => (
                 <tr key={k.id}>
                   <td>{k.name ?? "—"}</td>
+                  <td><span className="chip">{k.kind === "publishable" ? "publishable" : "secret"}</span></td>
                   <td><span className="chip">{k.environment}</span></td>
                   <td><span className="idcode">{k.masked_display}</span></td>
                   <td className="muted mono small">{fmtDate(k.last_used_at)}</td>

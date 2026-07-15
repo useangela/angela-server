@@ -28,15 +28,25 @@ function crc32Base62(str: string): string {
   return out.padStart(6, "0").slice(0, 6);
 }
 
-export function generateApiKey(environment: "live" | "test"): {
+export type KeyKind = "secret" | "publishable";
+
+/** Generate a `fi_{sk|pk}_{env}_…` key. Secret keys ingest processor/ledger
+ *  events; publishable keys are safe in the browser and only write client
+ *  breadcrumbs — so they are shown in full rather than masked. */
+export function generateApiKey(
+  environment: "live" | "test",
+  kind: KeyKind = "secret",
+): {
   key: string;
   prefix: string;
   hash: string;
   masked: string;
 } {
+  const tag = kind === "publishable" ? "pk" : "sk";
   const body = base62(randomBytes(24));
-  const key = `fi_sk_${environment}_${body}${crc32Base62(body)}`;
+  const key = `fi_${tag}_${environment}_${body}${crc32Base62(body)}`;
   const prefix = key.slice(0, 18);
   const hash = createHash("sha256").update(key).digest("hex");
-  return { key, prefix, hash, masked: `${prefix}${"•".repeat(8)}` };
+  const masked = kind === "publishable" ? key : `${prefix}${"•".repeat(8)}`;
+  return { key, prefix, hash, masked };
 }

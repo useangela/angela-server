@@ -14,12 +14,14 @@ export async function createApiKey(formData: FormData) {
 
   const name = String(formData.get("name") ?? "").trim() || "default";
   const environment = String(formData.get("environment") ?? "test") === "live" ? "live" : "test";
-  const { key, prefix, hash, masked } = generateApiKey(environment);
+  const kind = String(formData.get("kind") ?? "secret") === "publishable" ? "publishable" : "secret";
+  const { key, prefix, hash, masked } = generateApiKey(environment, kind);
 
   const svc = serviceClient();
   const { error } = await svc.from("api_keys").insert({
     workspace_id: ws.id,
     environment,
+    kind,
     name,
     key_prefix: prefix,
     key_hash: hash,
