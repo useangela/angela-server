@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { TYPE_LABEL } from "@/lib/format";
 import type { Incident } from "@/lib/db";
 import { setDisposition } from "../incidents/actions";
@@ -12,14 +13,26 @@ const DISPO_LABEL: Record<string, string> = {
 export default function IncidentTable({
   rows,
   showDisposition = false,
+  filtered = false,
 }: {
   rows: Incident[];
   showDisposition?: boolean;
+  filtered?: boolean;
 }) {
   if (rows.length === 0) {
+    // Celebrating "in sync" while a filter is applied would be a lie — the books
+    // may be full of incidents that simply don't match these filters.
     return (
       <div className="table-wrap">
-        <p className="empty">No incidents. Your payments and ledger are in sync. 🎉</p>
+        <p className="empty">
+          {filtered ? (
+            <>
+              No incidents match these filters. <Link href="/incidents">Clear filters</Link>
+            </>
+          ) : (
+            "No incidents. Your payments and ledger are in sync. 🎉"
+          )}
+        </p>
       </div>
     );
   }

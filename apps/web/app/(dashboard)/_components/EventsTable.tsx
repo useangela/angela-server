@@ -1,15 +1,27 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FinancialEvent } from "@/lib/db";
 import { fmtAmount, fmtDate } from "@/lib/format";
 
-export default function EventsTable({ rows }: { rows: FinancialEvent[] }) {
+export default function EventsTable({ rows, filtered = false }: { rows: FinancialEvent[]; filtered?: boolean }) {
   const router = useRouter();
   if (rows.length === 0) {
+    // "No events yet" is only true when nothing is filtered — otherwise it reads
+    // as though the filter is broken rather than simply matching nothing.
     return (
       <div className="table-wrap">
-        <p className="empty">No events yet.</p>
+        <p className="empty">
+          {filtered ? (
+            <>
+              No events match these filters.{" "}
+              <Link href="/events">Clear filters</Link>
+            </>
+          ) : (
+            "No events yet."
+          )}
+        </p>
       </div>
     );
   }

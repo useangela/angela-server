@@ -41,6 +41,7 @@ export default async function EventsPage({ searchParams }: { searchParams: SP })
   const rows = (data ?? []) as FinancialEvent[];
   const total = count ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const filtered = Boolean(searchParams.type || searchParams.status || searchParams.rec || searchParams.q);
 
   return (
     <>
@@ -51,7 +52,7 @@ export default async function EventsPage({ searchParams }: { searchParams: SP })
         </div>
       </div>
       <EventsFilters page={page} pages={pages} />
-      <EventsTable rows={rows} />
+      <EventsTable rows={rows} filtered={filtered} />
     </>
   );
 }
