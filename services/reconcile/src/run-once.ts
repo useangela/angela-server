@@ -1,5 +1,5 @@
 // Run a single reconciliation pass and exit (bypasses the cron).
-import { loadDotenv } from "@fin/shared";
+import { loadDotenv, log } from "@fin/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();
@@ -14,4 +14,6 @@ const result = await handler({
   ...(environment ? { environment } : {}),
   ...(triggerKey ? { triggerKey } : {}),
 });
-console.log("[reconcile] result:", JSON.stringify(result, null, 2));
+// handler() opened (and closed) its own run context; this line is outside it,
+// so it names the service explicitly.
+log.info("reconcile run-once finished", { service: "reconcile", result });

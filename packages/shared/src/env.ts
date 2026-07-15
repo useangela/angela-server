@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { InternalError } from "./errors.js";
 
 // One schema for every runner. Most fields are optional because each runner
 // only needs a subset; call assertEnv(...) in a handler to fail fast on the
@@ -70,7 +71,10 @@ export function assertEnv<K extends keyof Env>(keys: K[]): Pick<Env, K> {
   const env = getEnv();
   const missing = keys.filter((k) => env[k] === undefined || env[k] === "");
   if (missing.length > 0) {
-    throw new Error(`Missing required env var(s): ${missing.join(", ")}`);
+    // Not the caller's fault and not transient — our deploy is broken. 500.
+    throw new InternalError("config_error", `Missing required env var(s): ${missing.join(", ")}`, {
+      missing_env: missing.map(String),
+    });
   }
   return env;
 }

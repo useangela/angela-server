@@ -1,5 +1,17 @@
-import { getEnv, getDb, sendMail } from "@fin/shared";
-import type { FinancialEvent, LedgerEntry, Subscription } from "@fin/shared";
+import {
+  getEnv,
+  getDb,
+  sendMail,
+  log,
+  newId,
+  runWithContext,
+  currentContext,
+  addContext,
+  fromPostgrestError,
+  toFinError,
+  TransientError,
+} from "@fin/shared";
+import type { FinancialEvent, LedgerEntry, Subscription, LogContext } from "@fin/shared";
 import { reconcile } from "./engine.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -47,7 +59,7 @@ async function notifyNewIncidents(
       });
     }
   } catch (err) {
-    console.error("[reconcile] incident notification failed (run unaffected):", err);
+    log.warn("incident notification failed (run unaffected)", { err: toFinError(err) });
   }
 }
 
@@ -77,14 +89,28 @@ function hourBucket(d: Date): string {
  * still can't double-open one.
  */
 export async function reconcileAll(triggerKey?: string): Promise<ReconcileResult[]> {
+  // The worker's answer to a request_id: one id for the whole sweep, and each
+  // workspace/environment run below gets its own id linked back via sweep_id.
+  const sweep: LogContext = { request_id: newId("sweep"), service: "reconcile" };
+  return runWithContext(sweep, () => runSweep(triggerKey));
+}
+
+async function runSweep(triggerKey?: string): Promise<ReconcileResult[]> {
+  const startedAt = Date.now();
   const db = getDb();
   const wsRes = await db.from("workspaces").select("id,name,onboarding_status");
-  if (wsRes.error) throw new Error(`load workspaces: ${wsRes.error.message}`);
+  if (wsRes.error) throw fromPostgrestError(wsRes.error, { table: "workspaces" });
 
   const results: ReconcileResult[] = [];
+  let failed = 0;
   for (const w of (wsRes.data ?? []) as { id: string; name: string; onboarding_status: string }[]) {
     if (w.onboarding_status !== "active") continue; // skip half-onboarded workspaces
     const envRes = await db.from("workspace_environments").select("slug").eq("workspace_id", w.id);
+    if (envRes.error) {
+      log.warn("load environments failed — falling back to test", {
+        err: fromPostgrestError(envRes.error, { workspace_id: w.id, table: "workspace_environments" }),
+      });
+    }
     const slugs = ((envRes.data ?? []) as { slug: string }[]).map((e) => e.slug);
     for (const environment of slugs.length > 0 ? slugs : ["test"]) {
       try {
@@ -96,10 +122,22 @@ export async function reconcileAll(triggerKey?: string): Promise<ReconcileResult
         if (r) results.push(r);
       } catch (err) {
         // One workspace/environment must never sink the rest of the sweep.
-        console.error(`[reconcile] ${w.name} (${w.id}) / ${environment} failed:`, err);
+        failed++;
+        log.error("workspace/environment run failed (sweep continues)", {
+          err: toFinError(err, { workspace_id: w.id, environment }),
+          workspace_id: w.id,
+          workspace_name: w.name,
+          environment,
+        });
       }
     }
   }
+  log.info("sweep complete", {
+    pairs: results.length,
+    failed,
+    incidents_created: results.reduce((n, r) => n + r.created, 0),
+    duration_ms: Date.now() - startedAt,
+  });
   return results;
 }
 
@@ -107,13 +145,37 @@ export async function handler(
   trigger?: { triggerKey?: string; workspaceId?: string; environment?: string },
 ): Promise<ReconcileResult | null> {
   const env = getEnv();
-  const db = getDb();
   const ws = trigger?.workspaceId ?? env.WORKSPACE_ID;
   // Reconciliation is scoped to one environment — test traffic must never match
   // against production. Each environment gets its own run per tick.
   const environment = trigger?.environment ?? "test";
   const now = new Date();
   const triggerKey = trigger?.triggerKey ?? `${hourBucket(now)}:${environment}`;
+
+  // This worker has no request to correlate on, so the run is the unit: one id
+  // on every line this run emits, carrying the trigger_key that identifies it
+  // in the database. A sweep parent (if any) stays linked via sweep_id.
+  const parent = currentContext();
+  const ctx: LogContext = {
+    ...(parent ? { sweep_id: parent.request_id } : {}),
+    request_id: newId("run"),
+    service: "reconcile",
+    workspace_id: ws,
+    environment,
+    trigger_key: triggerKey,
+  };
+  return runWithContext(ctx, () => runOne(env, ws, environment, now, triggerKey));
+}
+
+async function runOne(
+  env: ReturnType<typeof getEnv>,
+  ws: string,
+  environment: string,
+  now: Date,
+  triggerKey: string,
+): Promise<ReconcileResult | null> {
+  const db = getDb();
+  const startedAt = Date.now();
   const lookbackStart = new Date(now.getTime() - env.RECONCILE_LOOKBACK_MINUTES * 60_000);
 
   // Open the run (idempotent per trigger_key).
@@ -130,12 +192,15 @@ export async function handler(
     .single();
   if (runIns.error) {
     if (runIns.error.code === "23505") {
-      console.log(`[reconcile] run ${triggerKey} already exists — skipping`);
+      log.info("run already exists — skipping", { code: "run_duplicate_tick" });
       return null;
     }
-    throw new Error(`open run failed: ${runIns.error.message}`);
+    throw fromPostgrestError(runIns.error, { table: "reconciliation_runs", op: "open run" });
   }
   const runId = runIns.data.id as string;
+  // From here on every line in this run carries run_id without being handed it.
+  addContext({ run_id: runId });
+  log.info("run opened", { window_start: lookbackStart.toISOString(), window_end: now.toISOString() });
 
   try {
     // Load candidate events (unreconciled OR recent) + all ledger rows.
@@ -145,7 +210,7 @@ export async function handler(
       .eq("workspace_id", ws)
       .eq("environment", environment)
       .or(`reconciled_at.is.null,occurred_at.gte.${lookbackStart.toISOString()}`);
-    if (evRes.error) throw new Error(`load events: ${evRes.error.message}`);
+    if (evRes.error) throw fromPostgrestError(evRes.error, { table: "financial_events", op: "load events" });
     const events = (evRes.data ?? []) as FinancialEvent[];
 
     const lgRes = await db
@@ -153,7 +218,7 @@ export async function handler(
       .select("*")
       .eq("workspace_id", ws)
       .eq("environment", environment);
-    if (lgRes.error) throw new Error(`load ledgers: ${lgRes.error.message}`);
+    if (lgRes.error) throw fromPostgrestError(lgRes.error, { table: "ledger_entries", op: "load ledgers" });
     const ledgers = (lgRes.data ?? []) as LedgerEntry[];
 
     // Live subscriptions only — the missed-charge rule is about money that
@@ -164,7 +229,7 @@ export async function handler(
       .eq("workspace_id", ws)
       .eq("environment", environment)
       .in("status", ["active", "past_due"]);
-    if (subRes.error) throw new Error(`load subscriptions: ${subRes.error.message}`);
+    if (subRes.error) throw fromPostgrestError(subRes.error, { table: "subscriptions", op: "load subscriptions" });
     const subscriptions = (subRes.data ?? []) as Subscription[];
 
     const result = reconcile(events, ledgers, {
@@ -185,7 +250,7 @@ export async function handler(
       .select("id,dedupe_key,status")
       .eq("workspace_id", ws)
       .eq("environment", environment);
-    if (exRes.error) throw new Error(`load incidents: ${exRes.error.message}`);
+    if (exRes.error) throw fromPostgrestError(exRes.error, { table: "incidents", op: "load incidents" });
     const existing = new Map<string, { id: string; status: string }>();
     for (const row of (exRes.data ?? []) as { id: string; dedupe_key: string; status: string }[]) {
       existing.set(row.dedupe_key, { id: row.id, status: row.status });
@@ -231,12 +296,21 @@ export async function handler(
           reopened++;
         }
         const upd = await db.from("incidents").update(patch).eq("id", ex.id);
-        if (upd.error) throw new Error(`update incident: ${upd.error.message}`);
+        if (upd.error) {
+          throw fromPostgrestError(upd.error, {
+            table: "incidents",
+            op: "update incident",
+            incident_id: ex.id,
+            dedupe_key: inc.dedupe_key,
+          });
+        }
       }
     }
     if (toInsert.length > 0) {
       const ins = await db.from("incidents").insert(toInsert);
-      if (ins.error) throw new Error(`insert incidents: ${ins.error.message}`);
+      if (ins.error) {
+        throw fromPostgrestError(ins.error, { table: "incidents", op: "insert incidents", count: toInsert.length });
+      }
     }
 
     // Auto-resolve: previously open/reopened incidents not seen this run. Safe
@@ -253,7 +327,9 @@ export async function handler(
         .from("incidents")
         .update({ status: "resolved", resolved_at: now.toISOString(), last_seen_run_id: runId })
         .in("id", resolveIds);
-      if (upd.error) throw new Error(`auto-resolve: ${upd.error.message}`);
+      if (upd.error) {
+        throw fromPostgrestError(upd.error, { table: "incidents", op: "auto-resolve", count: resolveIds.length });
+      }
       resolved = resolveIds.length;
     }
 
@@ -263,17 +339,21 @@ export async function handler(
         .from("financial_events")
         .update({ reconciled_at: now.toISOString() })
         .in("id", result.cleanEventIds);
-      if (upd.error) throw new Error(`mark reconciled: ${upd.error.message}`);
+      if (upd.error) {
+        throw fromPostgrestError(upd.error, { table: "financial_events", op: "mark reconciled" });
+      }
     }
     if (result.incidentEventIds.length > 0) {
       const upd = await db
         .from("financial_events")
         .update({ reconciled_at: null })
         .in("id", result.incidentEventIds);
-      if (upd.error) throw new Error(`unmark reconciled: ${upd.error.message}`);
+      if (upd.error) {
+        throw fromPostgrestError(upd.error, { table: "financial_events", op: "unmark reconciled" });
+      }
     }
 
-    await db
+    const done = await db
       .from("reconciliation_runs")
       .update({
         status: "succeeded",
@@ -285,10 +365,23 @@ export async function handler(
         incidents_resolved: resolved,
       })
       .eq("id", runId);
+    if (done?.error) {
+      // The work landed; only the bookkeeping didn't. Don't fail the run — but
+      // don't let it look stuck at "running" without a word, either.
+      log.warn("could not mark run succeeded — it will look stuck at 'running'", {
+        err: fromPostgrestError(done.error, { table: "reconciliation_runs", op: "mark succeeded" }),
+        code: "run_status_stuck",
+      });
+    }
 
-    console.log(
-      `[reconcile] ${triggerKey}: scanned ${events.length} events / ${ledgers.length} ledgers -> +${created} new, ${reopened} reopened, ${resolved} resolved`,
-    );
+    log.info("run succeeded", {
+      scanned_events: events.length,
+      scanned_ledgers: ledgers.length,
+      incidents_created: created,
+      incidents_reopened: reopened,
+      incidents_resolved: resolved,
+      duration_ms: Date.now() - startedAt,
+    });
 
     if (created + reopened > 0 && env.SLACK_WEBHOOK_URL) {
       await notifySlack(env.SLACK_WEBHOOK_URL, {
@@ -298,7 +391,7 @@ export async function handler(
         resolved,
         events: events.length,
         ledgers: ledgers.length,
-      }).catch((e) => console.error("[reconcile] slack notify failed:", e));
+      }).catch((e) => log.warn("slack notify failed (run unaffected)", { err: toFinError(e) }));
     }
 
     if (created > 0) {
@@ -323,15 +416,25 @@ export async function handler(
       resolved,
     };
   } catch (err) {
-    await db
+    const fin = toFinError(err, { workspace_id: ws, environment });
+    log.error("run failed", { err: fin, duration_ms: Date.now() - startedAt });
+    const upd = await db
       .from("reconciliation_runs")
       .update({
         status: "failed",
         finished_at: new Date().toISOString(),
-        error_message: (err as Error).message,
+        // Keep the stable code on the row too, so a failed run in the UI can be
+        // joined to its log lines by code + run_id.
+        error_message: `[${fin.code}] ${fin.message}`,
       })
       .eq("id", runId);
-    throw err;
+    if (upd?.error) {
+      log.error("could not mark run failed — it will look stuck at 'running'", {
+        err: fromPostgrestError(upd.error, { table: "reconciliation_runs", op: "mark failed" }),
+        code: "run_status_stuck",
+      });
+    }
+    throw fin;
   }
 }
 
@@ -347,5 +450,10 @@ async function notifySlack(
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text }),
   });
-  if (!res.ok) throw new Error(`slack responded ${res.status}`);
+  if (!res.ok) {
+    throw new TransientError("upstream_unavailable", `slack responded ${res.status}`, {
+      upstream: "slack",
+      status: res.status,
+    });
+  }
 }

@@ -1,3 +1,5 @@
+import { ValidationError } from "./errors.js";
+
 // Currency-aware minor-unit conversion. Comparison logic always works in
 // integer minor units; exponents here are for parsing CSV decimals and for
 // display formatting only.
@@ -23,7 +25,13 @@ export function amountToMinor(amount: string | number, currency: string): number
     typeof amount === "number"
       ? amount
       : parseFloat(String(amount).replace(/[,\s]/g, ""));
-  if (!Number.isFinite(n)) throw new Error(`Invalid amount: ${JSON.stringify(amount)}`);
+  if (!Number.isFinite(n)) {
+    throw new ValidationError("invalid_amount", `Invalid amount: ${JSON.stringify(amount)}`, {
+      field: "amount",
+      received: String(amount),
+      currency,
+    });
+  }
   return Math.round(n * 10 ** exp);
 }
 

@@ -1,5 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { getEnv, getDb, downloadText } from "@fin/shared";
+import {
+  getEnv,
+  getDb,
+  downloadText,
+  log,
+  newId,
+  runWithContext,
+  addContext,
+  fromPostgrestError,
+} from "@fin/shared";
 import { parseLedgerCsv } from "./parse.js";
 
 // In prod this is triggered by a Supabase Storage upload event; the event
@@ -17,13 +26,23 @@ export interface LedgerImportSummary {
 }
 
 export async function handler(event: LedgerImportEvent): Promise<LedgerImportSummary> {
+  // One import = one unit of work = one correlation id, same as a request.
+  return runWithContext(
+    { request_id: newId("import"), service: "ledger-import", bucket: event.bucket, path: event.path },
+    () => runImport(event),
+  );
+}
+
+async function runImport(event: LedgerImportEvent): Promise<LedgerImportSummary> {
   const env = getEnv();
   const db = getDb();
+  const startedAt = Date.now();
 
   const text = await downloadText(event.bucket, event.path);
   const filename = event.path.split("/").pop() ?? event.path;
   const { rows, errors } = parseLedgerCsv(text);
   const batchId = randomUUID();
+  addContext({ workspace_id: env.WORKSPACE_ID, batch_id: batchId, filename });
 
   if (rows.length > 0) {
     const payload = rows.map((r) => ({
@@ -42,9 +61,26 @@ export async function handler(event: LedgerImportEvent): Promise<LedgerImportSum
     const up = await db
       .from("ledger_entries")
       .upsert(payload, { onConflict: "workspace_id,source_filename,source_row_num" });
-    if (up.error) throw new Error(`ledger_entries upsert failed: ${up.error.message}`);
+    if (up.error) {
+      throw fromPostgrestError(up.error, {
+        workspace_id: env.WORKSPACE_ID,
+        table: "ledger_entries",
+        batch_id: batchId,
+        filename,
+        rows: payload.length,
+      });
+    }
   }
 
-  console.log(`[ledger-import] ${filename}: ${rows.length} rows imported, ${errors.length} rejected`);
+  // Rejected rows are the caller's data problem, and each one is a ledger line
+  // that will never match — worth a line of its own, not just a count.
+  for (const e of errors) {
+    log.warn("ledger row rejected", { code: "invalid_ledger_row", row: e.row, reason: e.reason });
+  }
+  log.info("ledger import complete", {
+    inserted: rows.length,
+    rejected: errors.length,
+    duration_ms: Date.now() - startedAt,
+  });
   return { batch_id: batchId, filename, inserted: rows.length, errors };
 }

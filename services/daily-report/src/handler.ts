@@ -1,4 +1,4 @@
-import { getDb } from "@fin/shared";
+import { getDb, log, newId, runWithContext, addContext, fromPostgrestError } from "@fin/shared";
 import { buildReportData } from "./report.js";
 import { generatePdf } from "./pdf.js";
 import { sendReport } from "./email.js";
@@ -16,6 +16,11 @@ export interface DailyReportResult {
 // Build + deliver a daily report per workspace. With a workspaceId, just that one;
 // otherwise every active workspace.
 export async function handler(trigger?: { workspaceId?: string }): Promise<DailyReportResult[]> {
+  // A scheduled report is a unit of work like any other: one id for the run.
+  return runWithContext({ request_id: newId("report"), service: "daily-report" }, () => runReport(trigger));
+}
+
+async function runReport(trigger?: { workspaceId?: string }): Promise<DailyReportResult[]> {
   const db = getDb();
 
   let ids: string[];
@@ -23,11 +28,13 @@ export async function handler(trigger?: { workspaceId?: string }): Promise<Daily
     ids = [trigger.workspaceId];
   } else {
     const res = await db.from("workspaces").select("id").eq("onboarding_status", "active");
+    if (res.error) throw fromPostgrestError(res.error, { table: "workspaces" });
     ids = (res.data ?? []).map((r) => r.id as string);
   }
 
   const out: DailyReportResult[] = [];
   for (const id of ids) {
+    addContext({ workspace_id: id });
     // Recipients = whoever opted in (Settings → Notifications). Nobody opted in
     // means nobody gets emailed — we don't mail people who never asked.
     const prefs = await db
@@ -44,7 +51,10 @@ export async function handler(trigger?: { workspaceId?: string }): Promise<Daily
 
     const data = await buildReportData(id);
     if (recipients.length === 0) {
-      console.log(`[daily-report] ${data.workspaceName}: nobody subscribed — skipped`);
+      log.info("nobody subscribed — skipped", {
+        code: "report_no_subscribers",
+        workspace_name: data.workspaceName,
+      });
       out.push({
         workspaceId: id,
         workspaceName: data.workspaceName,
@@ -85,9 +95,13 @@ export async function handler(trigger?: { workspaceId?: string }): Promise<Daily
       via: last.via,
       path: last.path,
     });
-    console.log(
-      `[daily-report] ${data.workspaceName}: ${data.counts.open} open, ${data.counts.reconciled} reconciled → ${recipients.length} subscriber(s) via ${last.via}`,
-    );
+    log.info("report delivered", {
+      workspace_name: data.workspaceName,
+      open: data.counts.open,
+      reconciled: data.counts.reconciled,
+      subscribers: recipients.length,
+      via: last.via,
+    });
   }
   return out;
 }

@@ -6,6 +6,7 @@ import {
   GetQueueUrlCommand,
   type Message,
 } from "@aws-sdk/client-sqs";
+import { InternalError } from "./errors.js";
 import { getEnv } from "./env.js";
 import { NORMALIZE_QUEUE_NAME } from "./constants.js";
 
@@ -55,7 +56,7 @@ export async function deleteMessage(queueUrl: string, receiptHandle: string): Pr
 
 export async function getQueueUrl(name: string): Promise<string> {
   const res = await getSqs().send(new GetQueueUrlCommand({ QueueName: name }));
-  if (!res.QueueUrl) throw new Error(`Queue not found: ${name}`);
+  if (!res.QueueUrl) throw new InternalError("config_error", `Queue not found: ${name}`, { queue: name });
   return res.QueueUrl;
 }
 

@@ -3,14 +3,21 @@
 // and deletes only successfully-processed messages (failures redeliver after
 // the visibility timeout — mirrors partial-batch behaviour).
 import type { SQSEvent, SQSRecord } from "aws-lambda";
-import { resolveNormalizeQueueUrl, receiveMessages, deleteMessage, loadDotenv } from "@fin/shared";
+import {
+  resolveNormalizeQueueUrl,
+  receiveMessages,
+  deleteMessage,
+  loadDotenv,
+  log,
+  toFinError,
+} from "@fin/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();
 
 async function poll(): Promise<void> {
   const url = await resolveNormalizeQueueUrl();
-  console.log(`[normalize-event] polling ${url}`);
+  log.info("polling for messages", { service: "normalize", queue_url: url });
 
   for (;;) {
     try {
@@ -32,7 +39,9 @@ async function poll(): Promise<void> {
         }
       }
     } catch (err) {
-      console.error("[normalize-event] poll error:", err);
+      // Each message logs under its own id inside handler(); this is the poller
+      // itself falling over (queue unreachable), so it stands alone.
+      log.error("poll failed — backing off", { service: "normalize", err: toFinError(err) });
       await new Promise((r) => setTimeout(r, 2000));
     }
   }

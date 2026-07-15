@@ -1,4 +1,6 @@
 export * from "./loadenv.js";
+export * from "./errors.js";
+export * from "./logger.js";
 export * from "./env.js";
 export * from "./types.js";
 export * from "./constants.js";

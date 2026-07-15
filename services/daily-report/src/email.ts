@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getEnv } from "@fin/shared";
+import { getEnv, log, TransientError } from "@fin/shared";
 
 export interface SendResult {
   via: "resend" | "mock" | "skipped";
@@ -21,12 +21,12 @@ export async function sendReport(opts: {
     await mkdir(env.REPORT_OUT_DIR, { recursive: true });
     const path = join(env.REPORT_OUT_DIR, opts.filename);
     await writeFile(path, opts.pdf);
-    console.log(`[daily-report] MOCK (no RESEND_API_KEY) → would email ${opts.to ?? "(no recipient)"}; wrote ${path}`);
+    log.info("MOCK report (no RESEND_API_KEY)", { to: opts.to ?? null, path });
     return { via: "mock", path };
   }
 
   if (!opts.to) {
-    console.log("[daily-report] no recipient — skipping send");
+    log.info("no recipient — skipping send", { code: "report_no_recipient" });
     return { via: "skipped" };
   }
 
@@ -42,8 +42,12 @@ export async function sendReport(opts: {
     }),
   });
   if (!res.ok) {
-    throw new Error(`Resend failed ${res.status}: ${await res.text()}`);
+    throw new TransientError("upstream_unavailable", `Resend failed ${res.status}`, {
+      upstream: "resend",
+      status: res.status,
+      response: await res.text(),
+    });
   }
-  console.log(`[daily-report] emailed ${opts.to} via Resend`);
+  log.info("report emailed via Resend", { to: opts.to });
   return { via: "resend" };
 }

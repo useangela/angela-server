@@ -1,4 +1,6 @@
 import { getEnv } from "./env.js";
+import { log } from "./logger.js";
+import { TransientError } from "./errors.js";
 
 export interface MailResult {
   via: "resend" | "mock";
@@ -13,7 +15,7 @@ export async function sendMail(opts: { to: string; subject: string; html: string
   const env = getEnv();
 
   if (!env.RESEND_API_KEY) {
-    console.log(`[mail] MOCK (no RESEND_API_KEY) → would email ${opts.to}: ${opts.subject}`);
+    log.info("MOCK email (no RESEND_API_KEY)", { to: opts.to, subject: opts.subject });
     return { via: "mock" };
   }
 
@@ -27,6 +29,13 @@ export async function sendMail(opts: { to: string; subject: string; html: string
       html: opts.html,
     }),
   });
-  if (!res.ok) throw new Error(`Resend failed ${res.status}: ${await res.text()}`);
+  if (!res.ok) {
+    // An email provider having a bad minute is transient by nature.
+    throw new TransientError("upstream_unavailable", `Resend failed ${res.status}`, {
+      upstream: "resend",
+      status: res.status,
+      response: await res.text(),
+    });
+  }
   return { via: "resend" };
 }

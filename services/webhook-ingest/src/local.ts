@@ -2,7 +2,7 @@
 // API Gateway v2 proxy event, and invokes the SAME handler that runs in Lambda.
 import { createServer } from "node:http";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
-import { getEnv, loadDotenv } from "@fin/shared";
+import { getEnv, loadDotenv, log, runWithContext, contextFromHeaders, toFinError } from "@fin/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();
@@ -13,6 +13,11 @@ const server = createServer((req, res) => {
     res.writeHead(405).end("Method Not Allowed");
     return;
   }
+  const ctx = contextFromHeaders(req.headers, {
+    service: "webhook-ingest",
+    route: "/webhooks/stripe",
+  });
+  runWithContext(ctx, () => {
   const chunks: Buffer[] = [];
   req.on("data", (c: Buffer) => chunks.push(c));
   req.on("end", async () => {
@@ -39,16 +44,28 @@ const server = createServer((req, res) => {
         res
           .writeHead(result?.statusCode ?? 200, {
             "content-type": "application/json",
+            // On success too, not just the error path: a replayed webhook that
+            // reconciles wrong is still a thread we need to pull, and the id is
+            // the only end of it.
+            "x-request-id": ctx.request_id,
           })
           .end(typeof result?.body === "string" ? result.body : JSON.stringify(result?.body ?? {}));
       }
     } catch (err) {
-      console.error("[webhook-ingest] handler threw:", err);
-      res.writeHead(500).end(String(err));
+      const fin = toFinError(err, { route: ctx.route });
+      log.error("handler threw", { err: fin });
+      res
+        .writeHead(fin.httpStatus, { "x-request-id": ctx.request_id })
+        .end(String(err));
     }
+  });
   });
 });
 
 server.listen(env.WEBHOOK_PORT, () => {
-  console.log(`[webhook-ingest] listening on http://0.0.0.0:${env.WEBHOOK_PORT}/webhooks/stripe`);
+  log.info("webhook-ingest listening", {
+    service: "webhook-ingest",
+    port: env.WEBHOOK_PORT,
+    url: `http://0.0.0.0:${env.WEBHOOK_PORT}/webhooks/stripe`,
+  });
 });

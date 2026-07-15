@@ -6,7 +6,16 @@ import {
   getDb,
   sendMessage,
   resolveNormalizeQueueUrl,
+  log,
+  withContext,
+  contextFromHeaders,
+  addContext,
+  fromPostgrestError,
+  toFinError,
+  ValidationError,
+  InternalError,
   type NormalizeMessageV1,
+  type LogContext,
 } from "@fin/shared";
 
 // Lambda handler (prod entry). Verify the Stripe signature, durably persist the
@@ -15,7 +24,26 @@ import {
 export async function handler(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyResultV2> {
+  const ctx = contextFromHeaders(event.headers ?? {}, {
+    service: "webhook-ingest",
+    route: "/webhooks/stripe",
+  });
+  return withContext(ctx, (bound) => runWebhook(bound, event));
+}
+
+async function runWebhook(
+  ctx: LogContext,
+  event: APIGatewayProxyEventV2,
+): Promise<APIGatewayProxyResultV2> {
   const env = getEnv();
+  const startedAt = Date.now();
+  // Stripe reads the status code, not the body — but the id has to come back
+  // either way, so a webhook we mishandled can be found from Stripe's dashboard.
+  const reply = (statusCode: number, body: string | object): APIGatewayProxyResultV2 => ({
+    statusCode,
+    headers: { "content-type": "application/json", "x-request-id": ctx.request_id },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
 
   const rawBody =
     event.isBase64Encoded && event.body
@@ -28,13 +56,20 @@ export async function handler(
     try {
       stripeEvent = JSON.parse(rawBody) as Stripe.Event;
     } catch {
-      return { statusCode: 400, body: "Invalid JSON body" };
+      const err = new ValidationError("invalid_json", "Invalid JSON body", { bytes: rawBody.length });
+      log.warn("webhook rejected", { err });
+      return reply(400, "Invalid JSON body");
     }
   } else {
     const { STRIPE_WEBHOOK_SECRET } = assertEnv(["STRIPE_WEBHOOK_SECRET"]);
     const sig =
       event.headers["stripe-signature"] ?? event.headers["Stripe-Signature"];
-    if (!sig) return { statusCode: 400, body: "Missing Stripe-Signature header" };
+    if (!sig) {
+      log.warn("webhook rejected", {
+        err: new ValidationError("invalid_json", "Missing Stripe-Signature header"),
+      });
+      return reply(400, "Missing Stripe-Signature header");
+    }
     // apiKey isn't used by constructEvent; a placeholder is fine.
     const stripe = new Stripe("sk_test_placeholder");
     try {
@@ -42,9 +77,16 @@ export async function handler(
     } catch (err) {
       // Bad signature is a permanent failure — 400, never 5xx (Stripe would
       // retry a request that can never succeed).
-      return { statusCode: 400, body: `Signature check failed: ${(err as Error).message}` };
+      log.warn("webhook signature check failed", {
+        code: "invalid_signature",
+        reason: (err as Error).message,
+      });
+      return reply(400, `Signature check failed: ${(err as Error).message}`);
     }
   }
+
+  addContext({ stripe_event_id: stripeEvent.id, event_type: stripeEvent.type });
+  log.info("webhook received", { workspace_id: env.WORKSPACE_ID });
 
   const db = getDb();
 
@@ -73,12 +115,22 @@ export async function handler(
         .eq("stripe_event_id", stripeEvent.id)
         .single();
       if (existing.error || !existing.data) {
-        return { statusCode: 500, body: "Lookup after conflict failed" };
+        const err = existing.error
+          ? fromPostgrestError(existing.error, { table: "raw_events", op: "lookup after conflict" })
+          : new InternalError("invariant_violation", "unique conflict but no existing row", {
+              table: "raw_events",
+              stripe_event_id: stripeEvent.id,
+            });
+        log.error("lookup after conflict failed", { err });
+        return reply(500, "Lookup after conflict failed");
       }
       rawEventId = existing.data.id as string;
+      log.info("webhook deduped", { code: "dedup_hit", raw_event_id: rawEventId });
     } else {
       // Real DB error — 500 so Stripe retries (insert is idempotent).
-      return { statusCode: 500, body: `DB error: ${insert.error.message}` };
+      const err = fromPostgrestError(insert.error, { table: "raw_events", op: "persist raw event" });
+      log.error("could not persist raw event", { err });
+      return reply(500, `DB error: ${insert.error.message}`);
     }
   } else {
     rawEventId = insert.data.id as string;
@@ -100,12 +152,16 @@ export async function handler(
     await sendMessage(queueUrl, message);
   } catch (err) {
     // raw_event is durable; 500 lets Stripe retry the whole (idempotent) step.
-    return { statusCode: 500, body: `Enqueue failed: ${(err as Error).message}` };
+    // Worth an error line: the payload is saved but nothing will normalize it
+    // until Stripe retries, so a silent failure here is a stalled money event.
+    log.error("enqueue failed — raw event stored but not normalized", {
+      err: toFinError(err, { raw_event_id: rawEventId }),
+      code: "enqueue_failed",
+      raw_event_id: rawEventId,
+    });
+    return reply(500, `Enqueue failed: ${(err as Error).message}`);
   }
 
-  return {
-    statusCode: 200,
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ received: true }),
-  };
+  log.info("webhook accepted", { raw_event_id: rawEventId, duration_ms: Date.now() - startedAt });
+  return reply(200, { received: true });
 }
