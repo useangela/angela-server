@@ -16,6 +16,44 @@ function hourBucket(d: Date): string {
   return d.toISOString().slice(0, 13); // 2026-07-12T14
 }
 
+/**
+ * Reconcile every active workspace × every one of its environments.
+ *
+ * This is what the cron must call. handler() alone defaults to a single
+ * workspace and the "test" environment — so calling it bare would silently
+ * leave production (and every other workspace) unreconciled forever.
+ *
+ * runs are unique per (workspace_id, trigger_key) and the default trigger key
+ * carries the environment, so each pair gets its own run and a re-fired tick
+ * still can't double-open one.
+ */
+export async function reconcileAll(triggerKey?: string): Promise<ReconcileResult[]> {
+  const db = getDb();
+  const wsRes = await db.from("workspaces").select("id,name,onboarding_status");
+  if (wsRes.error) throw new Error(`load workspaces: ${wsRes.error.message}`);
+
+  const results: ReconcileResult[] = [];
+  for (const w of (wsRes.data ?? []) as { id: string; name: string; onboarding_status: string }[]) {
+    if (w.onboarding_status !== "active") continue; // skip half-onboarded workspaces
+    const envRes = await db.from("workspace_environments").select("slug").eq("workspace_id", w.id);
+    const slugs = ((envRes.data ?? []) as { slug: string }[]).map((e) => e.slug);
+    for (const environment of slugs.length > 0 ? slugs : ["test"]) {
+      try {
+        const r = await handler({
+          workspaceId: w.id,
+          environment,
+          ...(triggerKey ? { triggerKey: `${triggerKey}:${environment}` } : {}),
+        });
+        if (r) results.push(r);
+      } catch (err) {
+        // One workspace/environment must never sink the rest of the sweep.
+        console.error(`[reconcile] ${w.name} (${w.id}) / ${environment} failed:`, err);
+      }
+    }
+  }
+  return results;
+}
+
 export async function handler(
   trigger?: { triggerKey?: string; workspaceId?: string; environment?: string },
 ): Promise<ReconcileResult | null> {
