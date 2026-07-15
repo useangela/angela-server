@@ -1,9 +1,8 @@
 import { getUser, getActiveWorkspace, getMyRole } from "@/lib/workspace";
 import { serviceClient } from "@/lib/supabase/service";
 import { fmtDate } from "@/lib/format";
-import RemoveUser from "../_components/RemoveUser";
 import AddPeople from "../_components/AddPeople";
-import RoleSelect from "../_components/RoleSelect";
+import MemberActions from "../_components/MemberActions";
 
 export const dynamic = "force-dynamic";
 
@@ -61,25 +60,27 @@ export default async function TeamPage({
                     {m.user_id === user?.id && <span className="you">you</span>}
                   </td>
                   <td className="muted">{name}</td>
-                  <td>
-                    {manage ? (
-                      // You can't re-role yourself, and an admin can't re-role another admin.
-                      <RoleSelect
-                        userId={m.user_id}
-                        role={m.role}
-                        disabled={m.user_id === user?.id || (myRole !== "owner" && m.role === "admin")}
-                      />
-                    ) : (
-                      <span style={{ textTransform: "capitalize" }}>{m.role}</span>
-                    )}
-                  </td>
+                  <td style={{ textTransform: "capitalize" }}>{m.role}</td>
                   <td className="muted mono small">{fmtDate(m.created_at)}</td>
                   {manage && (
                     <td style={{ textAlign: "right" }}>
-                      {/* Owners are immutable, and you can't remove yourself. */}
-                      {m.user_id !== user?.id && m.role !== "owner" && (
-                        <RemoveUser userId={m.user_id} email={email} role={m.role} />
-                      )}
+                      {/* Owners are immutable; you can't act on yourself; an admin
+                          can't touch another admin. */}
+                      <MemberActions
+                        userId={m.user_id}
+                        email={email}
+                        role={m.role}
+                        canChangeRole={
+                          m.role !== "owner" &&
+                          m.user_id !== user?.id &&
+                          !(myRole !== "owner" && m.role === "admin")
+                        }
+                        canRemove={
+                          m.role !== "owner" &&
+                          m.user_id !== user?.id &&
+                          !(myRole !== "owner" && m.role === "admin")
+                        }
+                      />
                     </td>
                   )}
                 </tr>

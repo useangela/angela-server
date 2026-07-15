@@ -325,6 +325,18 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-danger:disabled:hover { background: var(--surface); }
 
+/* ===== Row actions (⋯ menu) ===== */
+.row-actions { position: relative; display: inline-block; }
+.kebab { width: 28px; height: 28px; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; display: grid; place-items: center; }
+.kebab:hover { background: var(--surface-2); border-color: var(--border); color: var(--ink); }
+/* fixed, not absolute: the table wrapper clips overflow for its rounded corners,
+   which would slice the menu in half. Coordinates come from the button's rect. */
+.row-menu { position: fixed; z-index: 60; min-width: 170px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow); padding: 5px; display: flex; flex-direction: column; }
+.row-menu button { text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 7px; cursor: pointer; font-family: var(--sans); font-size: 13px; color: var(--ink); white-space: nowrap; }
+.row-menu button:hover { background: var(--surface-2); }
+.row-menu button.danger { color: var(--crit); }
+.row-menu button.danger:hover { background: var(--danger-bg); }
+
 /* ===== Page-head actions ===== */
 .head-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
 
@@ -336,7 +348,9 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 
 /* ===== Confirm modal ===== */
 .modal-overlay { position: fixed; inset: 0; background: rgba(6,8,14,0.62); backdrop-filter: blur(3px); display: grid; place-items: center; z-index: 100; padding: 20px; }
-.modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px; padding: 24px; box-shadow: 0 24px 70px var(--shadow); }
+/* text-align: left — a modal opened from a right-aligned cell would otherwise
+   inherit that alignment through the DOM. */
+.modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px; padding: 24px; box-shadow: 0 24px 70px var(--shadow); text-align: left; }
 .modal h3 { margin: 0 0 8px; font-size: 18px; letter-spacing: -0.01em; }
 .modal p { margin: 0; }
 .modal-label { display: block; margin: 18px 0 8px; font-size: 13px; color: var(--muted); }

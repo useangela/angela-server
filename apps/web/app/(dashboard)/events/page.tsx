@@ -37,6 +37,15 @@ export default async function EventsPage({ searchParams }: { searchParams: SP })
   if (searchParams.q) query = query.ilike("external_id", `%${searchParams.q}%`);
   query = query.order("occurred_at", { ascending: false }).range(from, from + PAGE_SIZE - 1);
 
+  // Only offer statuses that actually exist in this environment.
+  const { data: stRows } = await supabase
+    .from("financial_events")
+    .select("status")
+    .eq("workspace_id", ws.id)
+    .eq("environment", environment)
+    .limit(1000);
+  const statuses = Array.from(new Set(((stRows ?? []) as { status: string }[]).map((r) => r.status))).sort();
+
   const { data, count } = await query;
   const rows = (data ?? []) as FinancialEvent[];
   const total = count ?? 0;
@@ -51,7 +60,7 @@ export default async function EventsPage({ searchParams }: { searchParams: SP })
           <div className="sub">{total} event{total === 1 ? "" : "s"} — click a row to trace the transaction</div>
         </div>
       </div>
-      <EventsFilters page={page} pages={pages} />
+      <EventsFilters page={page} pages={pages} statuses={statuses} />
       <EventsTable rows={rows} filtered={filtered} />
     </>
   );

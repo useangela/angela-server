@@ -3,10 +3,25 @@
 import { useRouter, useSearchParams } from "next/navigation";
 
 const TYPES = [["", "All types"], ["payment", "Payment"], ["refund", "Refund"]];
-const STATUSES = [["", "All statuses"], ["succeeded", "Succeeded"], ["pending", "Pending"], ["failed", "Failed"], ["refunded", "Refunded"], ["partially_refunded", "Partially refunded"], ["canceled", "Canceled"]];
 const RECS = [["", "Any state"], ["matched", "Matched"], ["pending", "Unmatched"]];
+const LABEL: Record<string, string> = {
+  succeeded: "Succeeded",
+  pending: "Pending",
+  failed: "Failed",
+  refunded: "Refunded",
+  partially_refunded: "Partially refunded",
+  canceled: "Canceled",
+};
 
-export default function EventsFilters({ page, pages }: { page: number; pages: number }) {
+export default function EventsFilters({
+  page,
+  pages,
+  statuses,
+}: {
+  page: number;
+  pages: number;
+  statuses: string[];
+}) {
   const router = useRouter();
   const sp = useSearchParams();
 
@@ -34,9 +49,14 @@ export default function EventsFilters({ page, pages }: { page: number; pages: nu
       <select className="filter-select" value={sp.get("type") ?? ""} onChange={(e) => setParam("type", e.target.value)}>
         {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
-      <select className="filter-select" value={sp.get("status") ?? ""} onChange={(e) => setParam("status", e.target.value)}>
-        {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
+      {/* Only statuses that exist here — offering "Failed" when nothing has ever
+          failed just looks like the filter is broken. */}
+      {statuses.length > 1 && (
+        <select className="filter-select" value={sp.get("status") ?? ""} onChange={(e) => setParam("status", e.target.value)}>
+          <option value="">All statuses</option>
+          {statuses.map((s) => <option key={s} value={s}>{LABEL[s] ?? s}</option>)}
+        </select>
+      )}
       <select className="filter-select" value={sp.get("rec") ?? ""} onChange={(e) => setParam("rec", e.target.value)}>
         {RECS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>

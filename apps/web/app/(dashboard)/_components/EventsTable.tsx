@@ -44,9 +44,12 @@ export default function EventsTable({ rows, filtered = false }: { rows: Financia
               <td className="num">{fmtAmount(e.amount_minor, e.currency)}</td>
               <td className="muted">{e.status}</td>
               <td>
+                {/* "unmatched", not "pending" — the Status column already means the
+                    processor's status, and two different Pendings is why the filter
+                    looked broken. */}
                 {e.reconciled_at
                   ? <span className="status status-resolved">matched</span>
-                  : <span className="status status-open">pending</span>}
+                  : <span className="status status-open">unmatched</span>}
               </td>
               <td className="muted mono small">{fmtDate(e.occurred_at)}</td>
             </tr>
