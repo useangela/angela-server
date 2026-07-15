@@ -2,7 +2,8 @@ import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace } from "@/lib/workspace";
 import { fmtDate } from "@/lib/format";
-import { createApiKey, revokeApiKey, dismissNewKey } from "./actions";
+import { createApiKey, dismissNewKey } from "./actions";
+import RevokeKey from "../_components/RevokeKey";
 
 export const dynamic = "force-dynamic";
 
@@ -129,10 +130,7 @@ export default async function DevelopersPage({
                   </td>
                   <td style={{ textAlign: "right" }}>
                     {k.status === "active" && (
-                      <form action={revokeApiKey}>
-                        <input type="hidden" name="id" value={k.id} />
-                        <button className="linkbtn" type="submit">Revoke</button>
-                      </form>
+                      <RevokeKey id={k.id} name={k.name ?? ""} masked={k.masked_display} kind={k.kind} />
                     )}
                   </td>
                 </tr>
