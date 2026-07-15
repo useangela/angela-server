@@ -168,6 +168,8 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 
 .empty { color: var(--muted); text-align: center; padding: 48px 0; }
 .error { color: var(--crit); background: var(--danger-bg); border: 1px solid var(--danger-border); padding: 10px 14px; border-radius: 8px; }
+/* Inline hint under a field — .error is a banner and too loud next to an input. */
+.field-error { display: block; color: var(--crit); font-size: 12px; margin-top: 5px; }
 .chip { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--border); padding: 2px 8px; border-radius: 6px; }
 
 /* ===== Settings rows ===== */

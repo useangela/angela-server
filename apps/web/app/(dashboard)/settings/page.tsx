@@ -3,10 +3,17 @@ import { getUser, getActiveWorkspace, getMyRole, getEnvironments, canDeleteWorks
 import { createClient } from "@/lib/supabase/server";
 import DeleteWorkspace from "../_components/DeleteWorkspace";
 import NotifyToggle from "../_components/NotifyToggle";
+import ChangePassword from "../_components/ChangePassword";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage({ searchParams }: { searchParams: { error?: string } }) {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  // `error` belongs to the danger zone. Password failures never come through
+  // here — they go back to the modal, which is the only place they're visible.
+  searchParams: { error?: string; passwordchanged?: string };
+}) {
   const user = await getUser();
   const ws = await getActiveWorkspace();
   if (!ws) return null;
@@ -50,9 +57,24 @@ export default async function SettingsPage({ searchParams }: { searchParams: { e
       </div>
 
       <div className="section-title">Your account</div>
+      {/* The password form lives in a modal, so its result has to land out here. */}
+      {searchParams.passwordchanged && (
+        <p className="notice" style={{ marginBottom: 12 }}>
+          Password changed. Your other devices have been signed out.
+        </p>
+      )}
       <div className="rows">
         <div className="row"><span className="label">Signed in as</span><span className="mono small">{user?.email}</span></div>
         <div className="row"><span className="label">Your role</span><span style={{ textTransform: "capitalize" }}>{role ?? "—"}</span></div>
+        <div className="row">
+          <div>
+            <div>Password</div>
+            <div className="small muted">
+              Changing it signs out your other devices. You&apos;ll need your current password.
+            </div>
+          </div>
+          <ChangePassword />
+        </div>
       </div>
 
       <div className="section-title">Notifications</div>
