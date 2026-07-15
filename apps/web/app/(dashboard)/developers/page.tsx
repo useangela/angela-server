@@ -2,8 +2,9 @@ import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace, getEnvironments, getActiveEnvironment, getMyRole, canManageKeys } from "@/lib/workspace";
 import { fmtDate } from "@/lib/format";
-import { createApiKey, dismissNewKey } from "./actions";
+import { dismissNewKey } from "./actions";
 import RevokeKey from "../_components/RevokeKey";
+import CreateKey from "../_components/CreateKey";
 
 export const dynamic = "force-dynamic";
 
@@ -81,6 +82,7 @@ export default async function DevelopersPage({
           <h1>Developers</h1>
           <div className="sub">API keys and the fin·integrity SDK — reconciliation-as-you-code</div>
         </div>
+        {manage && <CreateKey envs={envs.map((e) => ({ slug: e.slug, name: e.name }))} activeEnv={activeEnv} />}
       </div>
 
       {newKey && (
@@ -99,29 +101,6 @@ export default async function DevelopersPage({
         <p className="muted small" style={{ margin: "0 2px 12px" }}>
           Only owners and admins can view or manage API keys.
         </p>
-      )}
-      {manage && (
-      <div className="invite-card">
-        <form action={createApiKey} className="invite-bar">
-          <input name="name" type="text" placeholder="Key name (e.g. prod backend)" />
-          <select name="kind" defaultValue="secret">
-            <option value="secret">Secret — backend</option>
-            <option value="publishable">Publishable — browser</option>
-          </select>
-          <select name="env_slug" defaultValue={activeEnv}>
-            {envs.map((e) => (
-              <option key={e.slug} value={e.slug}>{e.name}</option>
-            ))}
-          </select>
-          <button type="submit" className="btn-primary">Create key</button>
-        </form>
-        <p className="muted small" style={{ margin: "10px 2px 0" }}>
-          <b>Secret</b> keys (<code className="idcode">fi_sk_…</code>) ingest processor &amp; ledger events from your
-          backend — never expose them. <b>Publishable</b> keys (<code className="idcode">fi_pk_…</code>) are safe in
-          browser code and can only write client breadcrumbs for the{" "}
-          <a href="https://github.com/HatemSaadallah/fin-integrity-browser" target="_blank" rel="noreferrer">browser SDK</a>.
-        </p>
-      </div>
       )}
 
       <div className="table-wrap">

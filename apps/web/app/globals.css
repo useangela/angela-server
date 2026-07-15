@@ -317,6 +317,15 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-danger:disabled:hover { background: var(--surface); }
 
+/* ===== Page-head actions ===== */
+.head-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+
+/* ===== Stacked form inside a modal ===== */
+.modal-form { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
+.modal-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.modal-form select.modal-input { cursor: pointer; }
+.modal-form .modal-actions { margin-top: 6px; }
+
 /* ===== Confirm modal ===== */
 .modal-overlay { position: fixed; inset: 0; background: rgba(6,8,14,0.62); backdrop-filter: blur(3px); display: grid; place-items: center; z-index: 100; padding: 20px; }
 .modal { width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 16px; padding: 24px; box-shadow: 0 24px 70px var(--shadow); }

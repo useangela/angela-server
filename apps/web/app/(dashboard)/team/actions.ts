@@ -123,6 +123,51 @@ export async function createUser(formData: FormData) {
 }
 
 /**
+ * Change a member's role. Owner/admin only.
+ *
+ * Nobody can be promoted to owner (there is exactly one, fixed at creation —
+ * 0014 enforces it in the DB), and an owner's own role can never be changed.
+ */
+export async function changeRole(formData: FormData) {
+  const { wsId, userId, role: myRole } = await requireManager();
+  const targetId = String(formData.get("user_id") ?? "");
+  const roleIn = String(formData.get("role") ?? "");
+  const next = (ROLES as readonly string[]).includes(roleIn) ? (roleIn as Role) : null;
+
+  if (!targetId || !next) redirect("/team?error=Invalid+role+change");
+  if (targetId === userId) redirect("/team?error=You+cannot+change+your+own+role");
+  if (next === "owner") {
+    redirect("/team?error=Nobody+can+be+promoted+to+owner+—+there+is+exactly+one+per+workspace");
+  }
+
+  const svc = serviceClient();
+  const { data: target } = await svc
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", wsId)
+    .eq("user_id", targetId)
+    .maybeSingle();
+  if (!target) redirect("/team?error=Not+a+member+of+this+workspace");
+
+  // Owners are immutable.
+  if (target.role === "owner") redirect("/team?error=An+owner's+role+cannot+be+changed");
+  // An admin must not be able to re-role another admin.
+  if (myRole !== "owner" && target.role === "admin") {
+    redirect("/team?error=Only+an+owner+can+change+an+admin's+role");
+  }
+  if (target.role === next) redirect("/team");
+
+  const { error } = await svc
+    .from("workspace_members")
+    .update({ role: next })
+    .eq("workspace_id", wsId)
+    .eq("user_id", targetId);
+  if (error) redirect(`/team?error=${encodeURIComponent(error.message)}`);
+
+  redirect("/team?rolechanged=1");
+}
+
+/**
  * Remove a member's access to this workspace. Owner/admin only.
  * Removes the membership, not the account — the person may belong to other
  * workspaces, and deleting their login is a different, larger hammer.

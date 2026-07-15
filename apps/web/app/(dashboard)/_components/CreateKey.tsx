@@ -1,0 +1,78 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { createApiKey } from "../developers/actions";
+
+export default function CreateKey({
+  envs,
+  activeEnv,
+}: {
+  envs: { slug: string; name: string }[];
+  activeEnv: string;
+}) {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <>
+      <div className="head-actions">
+        <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+          Create key
+        </button>
+      </div>
+
+      {open && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOpen(false);
+          }}
+        >
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Create an API key">
+            <h3>Create an API key</h3>
+            <p className="muted small">
+              The key is shown once, right after it&apos;s created — copy it then.
+            </p>
+            <form action={createApiKey} className="modal-form">
+              <label>
+                Name
+                <input className="modal-input" name="name" type="text" placeholder="prod backend" autoFocus />
+              </label>
+              <label>
+                Type
+                <select className="modal-input" name="kind" defaultValue="secret">
+                  <option value="secret">Secret — backend, ingests events</option>
+                  <option value="publishable">Publishable — browser, breadcrumbs only</option>
+                </select>
+              </label>
+              <label>
+                Environment
+                <select className="modal-input" name="env_slug" defaultValue={activeEnv}>
+                  {envs.map((e) => (
+                    <option key={e.slug} value={e.slug}>{e.name}</option>
+                  ))}
+                </select>
+              </label>
+              <p className="muted small" style={{ margin: 0 }}>
+                Everything this key sends is stamped with that environment — a test key can never
+                write to production.
+              </p>
+              <div className="modal-actions">
+                <button type="button" className="btn-cancel" onClick={() => setOpen(false)}>Cancel</button>
+                <button type="submit" className="btn-primary">Create key</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
