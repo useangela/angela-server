@@ -96,9 +96,12 @@ export async function createUser(formData: FormData) {
 
   if (!email) redirect("/team?error=Enter+an+email");
   if (password.length < 8) redirect("/team?error=Password+must+be+at+least+8+characters");
-  // Only an owner may mint another owner.
-  const { role: myRole } = await requireManager();
-  if (role === "owner" && myRole !== "owner") redirect("/team?error=Only+an+owner+can+create+an+owner");
+  // There is exactly one owner per workspace, fixed at creation. Nobody can mint
+  // another — a partial unique index (0014) enforces this even if this check is
+  // bypassed.
+  if (role === "owner") {
+    redirect("/team?error=The+owner+is+set+when+the+workspace+is+created+and+cannot+be+assigned");
+  }
 
   const svc = serviceClient();
   const { data: created, error } = await svc.auth.admin.createUser({

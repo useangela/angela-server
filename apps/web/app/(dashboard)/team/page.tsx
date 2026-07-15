@@ -58,7 +58,7 @@ export default async function TeamPage({
           </div>
 
           <div className="section-title">Create a user directly</div>
-          <CreateUserCard canMintOwner={myRole === "owner"} />
+          <CreateUserCard />
         </>
       ) : (
         <p className="muted small" style={{ margin: "0 2px 14px" }}>
@@ -105,7 +105,8 @@ export default async function TeamPage({
 }
 
 // Server component wrapper so the form action stays a server action.
-function CreateUserCard({ canMintOwner }: { canMintOwner: boolean }) {
+// No Owner option: a workspace has exactly one owner, fixed at creation.
+function CreateUserCard() {
   return (
     <div className="invite-card">
       <form action={createUser} className="invite-bar">
@@ -116,7 +117,6 @@ function CreateUserCard({ canMintOwner }: { canMintOwner: boolean }) {
           <option value="viewer">Viewer</option>
           <option value="member">Member</option>
           <option value="admin">Admin</option>
-          {canMintOwner && <option value="owner">Owner</option>}
         </select>
         <button type="submit" className="btn-primary">Create user</button>
       </form>
