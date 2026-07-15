@@ -1,9 +1,25 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getUser, getActiveWorkspace } from "@/lib/workspace";
+import { getUser, getActiveWorkspace, getMyRole } from "@/lib/workspace";
 import { createClient } from "@/lib/supabase/server";
 import { serviceClient } from "@/lib/supabase/service";
+
+const ROLES = ["owner", "admin", "member", "viewer"] as const;
+type Role = (typeof ROLES)[number];
+
+/** Owner/admin gate. Returns the caller's role; redirects if they lack it. */
+async function requireManager(): Promise<{ wsId: string; userId: string; role: Role }> {
+  const user = await getUser();
+  if (!user) redirect("/login");
+  const ws = await getActiveWorkspace();
+  if (!ws) redirect("/onboarding");
+  const role = (await getMyRole(ws.id)) as Role | null;
+  if (role !== "owner" && role !== "admin") {
+    redirect("/team?error=Only+owners+or+admins+can+manage+users");
+  }
+  return { wsId: ws.id, userId: user.id, role };
+}
 
 export async function inviteTeammate(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -40,10 +56,102 @@ export async function inviteTeammate(formData: FormData) {
     target = inv.user;
   }
 
+  // This upsert would otherwise re-role an existing member — including demoting
+  // an owner by "inviting" them as a member. Owners are immutable.
+  const { data: existing } = await svc
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", ws.id)
+    .eq("user_id", target.id)
+    .maybeSingle();
+  if (existing?.role === "owner") {
+    redirect("/team?error=That+person+is+an+owner+—+their+role+cannot+be+changed");
+  }
+
   const { error } = await svc
     .from("workspace_members")
     .upsert({ workspace_id: ws.id, user_id: target.id, role }, { onConflict: "workspace_id,user_id" });
   if (error) redirect(`/team?error=${encodeURIComponent(error.message)}`);
 
   redirect(`/team?invited=${encodeURIComponent(email)}`);
+}
+
+/**
+ * Create a user outright (name + email + password) and add them to the workspace.
+ * Owner/admin only, enforced here — the form being hidden is not the control.
+ *
+ * Note: an admin-chosen password means the admin knows the user's credential and
+ * the address is never proven. The invite flow above is the safer default; this
+ * exists for provisioning accounts directly. The password is never logged or
+ * echoed back.
+ */
+export async function createUser(formData: FormData) {
+  const { wsId } = await requireManager();
+
+  const name = String(formData.get("name") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  const roleIn = String(formData.get("role") ?? "member");
+  const role: Role = (ROLES as readonly string[]).includes(roleIn) ? (roleIn as Role) : "member";
+
+  if (!email) redirect("/team?error=Enter+an+email");
+  if (password.length < 8) redirect("/team?error=Password+must+be+at+least+8+characters");
+  // Only an owner may mint another owner.
+  const { role: myRole } = await requireManager();
+  if (role === "owner" && myRole !== "owner") redirect("/team?error=Only+an+owner+can+create+an+owner");
+
+  const svc = serviceClient();
+  const { data: created, error } = await svc.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true, // admin-provisioned: no confirmation round-trip
+    user_metadata: name ? { name } : undefined,
+  });
+  if (error || !created?.user) {
+    redirect(`/team?error=${encodeURIComponent(error?.message ?? "Could not create user")}`);
+  }
+
+  const { error: memErr } = await svc
+    .from("workspace_members")
+    .upsert({ workspace_id: wsId, user_id: created.user.id, role }, { onConflict: "workspace_id,user_id" });
+  if (memErr) redirect(`/team?error=${encodeURIComponent(memErr.message)}`);
+
+  redirect(`/team?created=${encodeURIComponent(email)}`);
+}
+
+/**
+ * Remove a member's access to this workspace. Owner/admin only.
+ * Removes the membership, not the account — the person may belong to other
+ * workspaces, and deleting their login is a different, larger hammer.
+ */
+export async function removeUser(formData: FormData) {
+  const { wsId, userId, role: myRole } = await requireManager();
+  const targetId = String(formData.get("user_id") ?? "");
+  if (!targetId) redirect("/team?error=Missing+user");
+  if (targetId === userId) redirect("/team?error=You+cannot+remove+yourself");
+
+  const svc = serviceClient();
+  const { data: target } = await svc
+    .from("workspace_members")
+    .select("role")
+    .eq("workspace_id", wsId)
+    .eq("user_id", targetId)
+    .maybeSingle();
+  if (!target) redirect("/team?error=Not+a+member+of+this+workspace");
+
+  // Owners are immutable: never removed, never re-roled — not even by another
+  // owner. This is also what stops the workspace being stranded ownerless.
+  if (target.role === "owner") {
+    redirect("/team?error=Owners+cannot+be+removed");
+  }
+  // An admin must not be able to remove another admin.
+  if (myRole !== "owner" && target.role === "admin") {
+    redirect("/team?error=Only+an+owner+can+remove+an+admin");
+  }
+
+  await svc.from("member_environments").delete().eq("workspace_id", wsId).eq("user_id", targetId);
+  const { error } = await svc.from("workspace_members").delete().eq("workspace_id", wsId).eq("user_id", targetId);
+  if (error) redirect(`/team?error=${encodeURIComponent(error.message)}`);
+
+  redirect("/team?removed=1");
 }
