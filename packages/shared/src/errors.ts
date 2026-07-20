@@ -89,7 +89,8 @@ export type ValidationCode =
   | "missing_idempotency_key"
   | "empty_batch"
   | "batch_too_large"
-  | "invalid_breadcrumb";
+  | "invalid_breadcrumb"
+  | "invalid_import_event";
 
 /** Client statuses a validation failure is allowed to use. `retryable` stays
  *  false whichever one it is — the caller must change the request either way. */

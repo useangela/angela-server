@@ -15,13 +15,17 @@
     "db:reset": "supabase db reset",
     "db:start": "supabase start",
     "local:up": "docker compose up",
-    "local:down": "docker compose down"
+    "local:down": "docker compose down",
+    "deploy": "sst deploy --stage prod",
+    "deploy:dev": "sst dev",
+    "remove": "sst remove --stage prod"
   },
   "devDependencies": {
     "@fin/shared": "workspace:*",
     "@types/aws-lambda": "^8.10.145",
     "@types/node": "^20.14.0",
     "esbuild": "^0.24.0",
+    "sst": "^4.17.1",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"

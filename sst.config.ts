@@ -1,0 +1,161 @@
+/// <reference path="./.sst/platform/config.d.ts" />
+
+/**
+ * fin-integrity infrastructure (SST v3, all-AWS, eu-west-1).
+ *
+ * Resource naming carries the stage: deploy with `--stage prod` and every
+ * physical resource is named `fin-integrity-prod-*`, so a later `staging` or a
+ * developer's personal stage never collides. The stage IS the environment
+ * boundary — don't hardcode "prod" into logical names.
+ *
+ *   sst secret set <Name> <value> --stage prod    # once, per stage
+ *   sst deploy --stage prod
+ *   sst dev --stage <you>                          # local, live-reload
+ *
+ * The database is Supabase (external, EU region) — there is no RDS/VPC and
+ * therefore no NAT Gateway. Point NEXT_PUBLIC/SUPABASE secrets at the EU
+ * Supabase project for this stage.
+ */
+export default $config({
+  app(input) {
+    return {
+      name: "fin-integrity",
+      // prod is precious: keep resources on `sst remove`, and block accidental deletes.
+      removal: input?.stage === "prod" ? "retain" : "remove",
+      protect: input?.stage === "prod",
+      home: "aws",
+      providers: { aws: { region: "eu-west-1" } },
+    };
+  },
+
+  async run() {
+    // The services target Node 20 (root engines >=20). Pin it for every function
+    // — including the ones the Queue/Cron/Nextjs components create.
+    $transform(sst.aws.Function, (args) => {
+      args.runtime ??= "nodejs20.x";
+    });
+
+    // ---- Secrets (set per stage before deploy) --------------------------------
+    // Required: Supabase (EU project) + Stripe webhook signing secret.
+    const supabaseUrl = new sst.Secret("SupabaseUrl");
+    const supabaseAnonKey = new sst.Secret("SupabaseAnonKey");
+    const supabaseServiceRoleKey = new sst.Secret("SupabaseServiceRoleKey");
+    const stripeWebhookSecret = new sst.Secret("StripeWebhookSecret");
+    // Optional integrations — default "" so they don't block deploy; env parsing
+    // treats blank as unset. Override with `sst secret set` when you wire them.
+    const slackWebhookUrl = new sst.Secret("SlackWebhookUrl", "");
+    const resendApiKey = new sst.Secret("ResendApiKey", "");
+    // Operator superdashboard allowlist (comma-separated emails). Empty by default:
+    // the /admin console 404s for everyone until you set it.
+    const adminEmails = new sst.Secret("AdminEmails", "");
+
+    // Injected as plain env vars so the existing zod env schema reads them via
+    // process.env unchanged. AWS_REGION is provided by the Lambda runtime
+    // (= eu-west-1), so the SQS client picks up the right region automatically.
+    const supabaseEnv = {
+      SUPABASE_URL: supabaseUrl.value,
+      SUPABASE_SERVICE_ROLE_KEY: supabaseServiceRoleKey.value,
+    };
+
+    // ---- Async normalization queue (webhook -> normalize) ---------------------
+    const normalizeQueue = new sst.aws.Queue("NormalizeQueue");
+    normalizeQueue.subscribe({
+      handler: "services/normalize-event/src/handler.handler",
+      environment: { ...supabaseEnv },
+      timeout: "1 minute",
+    });
+
+    // ---- Ingest API: SDK events + browser client events -----------------------
+    // CORS matters here: the browser SDK posts client events with a publishable
+    // key from the page, and reads our x-request-id back off its own errors.
+    const ingestApi = new sst.aws.ApiGatewayV2("IngestApi", {
+      cors: {
+        allowOrigins: ["*"],
+        allowMethods: ["POST", "OPTIONS"],
+        allowHeaders: ["authorization", "content-type", "x-request-id", "traceparent"],
+        exposeHeaders: ["x-request-id"],
+      },
+    });
+    // One Lambda, two routes — it routes on path exactly like the local server.
+    for (const route of ["POST /v1/events", "POST /v1/client-events"]) {
+      ingestApi.route(route, {
+        handler: "services/ingest/src/lambda.handler",
+        environment: { ...supabaseEnv },
+      });
+    }
+
+    // ---- Stripe webhook API ---------------------------------------------------
+    const webhookApi = new sst.aws.ApiGatewayV2("WebhookApi");
+    webhookApi.route("POST /webhooks/stripe", {
+      handler: "services/webhook-ingest/src/handler.handler",
+      // link grants SQS:SendMessage; the URL is passed so the sender skips a lookup.
+      link: [normalizeQueue],
+      environment: {
+        ...supabaseEnv,
+        NORMALIZE_QUEUE_URL: normalizeQueue.url,
+        STRIPE_WEBHOOK_SECRET: stripeWebhookSecret.value,
+        WEBHOOK_SKIP_SIGNATURE: "false", // never skip signature verification in prod
+      },
+    });
+
+    // ---- Ledger import API ----------------------------------------------------
+    // The CSV lands in Supabase Storage; a Supabase webhook calls this on upload.
+    // (Not an S3 event source — the bucket is Supabase's, not AWS's.)
+    const ledgerApi = new sst.aws.ApiGatewayV2("LedgerApi");
+    ledgerApi.route("POST /imports/ledger", {
+      handler: "services/ledger-import/src/lambda.handler",
+      environment: { ...supabaseEnv },
+    });
+
+    // ---- Scheduled workers ----------------------------------------------------
+    // reconcile: hourly, sweeps every workspace × environment (see scheduled.ts
+    // for why it must call reconcileAll() with no argument).
+    new sst.aws.Cron("ReconcileCron", {
+      schedule: "rate(1 hour)",
+      function: {
+        handler: "services/reconcile/src/scheduled.handler",
+        environment: { ...supabaseEnv },
+        timeout: "5 minutes",
+      },
+    });
+    // daily-report: 08:00 UTC. Needs Resend to actually email; writes any PDF to
+    // /tmp (the only writable path on Lambda) in mock mode.
+    new sst.aws.Cron("DailyReportCron", {
+      schedule: "cron(0 8 * * ? *)",
+      function: {
+        handler: "services/daily-report/src/scheduled.handler",
+        environment: {
+          ...supabaseEnv,
+          RESEND_API_KEY: resendApiKey.value,
+          SLACK_WEBHOOK_URL: slackWebhookUrl.value,
+          REPORT_FROM: "fin-integrity <reports@fin-integrity.eu>",
+          REPORT_OUT_DIR: "/tmp",
+        },
+        timeout: "5 minutes",
+      },
+    });
+
+    // ---- Dashboard (Next.js SSR via OpenNext) ---------------------------------
+    const web = new sst.aws.Nextjs("Web", {
+      path: "apps/web",
+      environment: {
+        NEXT_PUBLIC_SUPABASE_URL: supabaseUrl.value,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: supabaseAnonKey.value,
+        SUPABASE_URL: supabaseUrl.value,
+        SUPABASE_SERVICE_ROLE_KEY: supabaseServiceRoleKey.value,
+        ADMIN_EMAILS: adminEmails.value,
+        // Stripe Connect onboarding falls back to mock mode when unset — add
+        // STRIPE_* secrets and a custom domain (APP_URL) before wiring real
+        // Connect.
+      },
+    });
+
+    return {
+      web: web.url,
+      ingestApi: ingestApi.url,
+      webhookApi: webhookApi.url,
+      ledgerApi: ledgerApi.url,
+      normalizeQueue: normalizeQueue.url,
+    };
+  },
+});

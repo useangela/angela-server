@@ -10,3 +10,8 @@ supabase/.branches/
 elasticmq/data/
 coverage/
 services/daily-report/out/
+
+# SST
+.sst/
+.open-next/
+sst-env.d.ts
