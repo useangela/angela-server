@@ -29,10 +29,12 @@ export default $config({
   },
 
   async run() {
-    // The services target Node 20 (root engines >=20). Pin it for every function
-    // — including the ones the Queue/Cron/Nextjs components create.
+    // Node 22 for every function — the new @supabase/supabase-js (2.110+) needs a
+    // native WebSocket, which only exists on Node 22+. On Node 20 the DB client
+    // throws "native WebSocket not found" on first use. (Code targets node20 at
+    // build; node22 runs it fine.)
     $transform(sst.aws.Function, (args) => {
-      args.runtime ??= "nodejs20.x";
+      args.runtime ??= "nodejs22.x";
     });
 
     // ---- Secrets (set per stage before deploy) --------------------------------
@@ -58,7 +60,9 @@ export default $config({
     };
 
     // ---- Async normalization queue (webhook -> normalize) ---------------------
-    const normalizeQueue = new sst.aws.Queue("NormalizeQueue");
+    // Visibility timeout must be >= the consumer's timeout (AWS rejects the event
+    // source mapping otherwise); 6x is the recommended ratio for SQS triggers.
+    const normalizeQueue = new sst.aws.Queue("NormalizeQueue", { visibilityTimeout: "6 minutes" });
     normalizeQueue.subscribe({
       handler: "services/normalize-event/src/handler.handler",
       environment: { ...supabaseEnv },
