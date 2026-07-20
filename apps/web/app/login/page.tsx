@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { login } from "@/app/auth-actions";
+import GoogleButton from "@/app/_components/GoogleButton";
 
 export default function LoginPage({ searchParams }: { searchParams: { error?: string } }) {
   return (
@@ -13,6 +14,7 @@ export default function LoginPage({ searchParams }: { searchParams: { error?: st
           <label>Password<input name="password" type="password" required autoComplete="current-password" /></label>
           <button type="submit">Sign in</button>
         </form>
+        <GoogleButton />
         <p className="muted">No account? <Link href="/register">Create one</Link></p>
       </div>
     </main>
