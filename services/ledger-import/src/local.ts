@@ -1,5 +1,6 @@
-// Local shim: stands in for the Supabase Storage upload event. Accepts a POST
-// { bucket, path } and invokes the SAME handler the storage trigger would.
+// Local shim: stands in for the S3 ObjectCreated event. Accepts a POST
+// { bucket, path } and invokes the SAME handler the S3 trigger would (the file
+// lives in local MinIO; upload-ledger.ts puts it there first).
 import { createServer } from "node:http";
 import { getEnv, loadDotenv, log, toFinError, errorBody, ValidationError, currentRequestId } from "@fin/shared";
 import { handler } from "./handler.js";

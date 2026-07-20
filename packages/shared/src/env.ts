@@ -8,12 +8,13 @@ const EnvSchema = z.object({
   WORKSPACE_ID: z.string().uuid().default("00000000-0000-0000-0000-000000000001"),
 
   SUPABASE_URL: z.string().url().optional(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
+  SUPABASE_SECRET_KEY: z.string().optional(),
 
   AWS_REGION: z.string().default("us-east-1"),
   AWS_ACCESS_KEY_ID: z.string().default("test"),
   AWS_SECRET_ACCESS_KEY: z.string().default("test"),
   SQS_ENDPOINT: z.string().url().optional(),
+  S3_ENDPOINT: z.string().url().optional(),   // local MinIO; unset in prod = real AWS S3
   NORMALIZE_QUEUE_URL: z.string().optional(),
 
   STRIPE_WEBHOOK_SECRET: z.string().optional(),

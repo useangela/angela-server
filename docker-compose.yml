@@ -10,6 +10,20 @@ services:
     volumes:
       - ./elasticmq/elasticmq.conf:/opt/elasticmq.conf
 
+  # S3 shim for local ledger storage (the equivalent of elasticmq for SQS).
+  # Prod uses real AWS S3; only the S3_ENDPOINT differs.
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # console (minioadmin / minioadmin)
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio-data:/data
+
   webhook-ingest:
     build: .
     command: ["pnpm", "--filter", "@fin/webhook-ingest", "start"]
@@ -46,6 +60,11 @@ services:
     environment:
       SUPABASE_URL: http://host.docker.internal:54321
       LEDGER_IMPORT_PORT: "3001"
+      S3_ENDPOINT: http://minio:9000
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+    depends_on:
+      - minio
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -78,3 +97,6 @@ services:
       INGEST_PORT: "3005"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+volumes:
+  minio-data:

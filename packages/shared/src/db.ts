@@ -7,8 +7,8 @@ let cached: SupabaseClient | undefined;
 // a browser — it bypasses RLS. v1 has no RLS anyway (single workspace).
 export function getDb(): SupabaseClient {
   if (cached) return cached;
-  const env = assertEnv(["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]);
-  cached = createClient(env.SUPABASE_URL!, env.SUPABASE_SERVICE_ROLE_KEY!, {
+  const env = assertEnv(["SUPABASE_URL", "SUPABASE_SECRET_KEY"]);
+  cached = createClient(env.SUPABASE_URL!, env.SUPABASE_SECRET_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   return cached;

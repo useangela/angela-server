@@ -254,8 +254,8 @@ describe("secrets never reach a log line", () => {
     const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.abc123signature";
     expect(redact("fi_pk_test_abc123XYZ")).toBe("fi_pk_[redacted]");
     expect(redact("Authorization: Bearer sk-abcdef123456")).toContain("Bearer [redacted]");
-    expect(redact(`SUPABASE_SERVICE_ROLE_KEY=${jwt}`)).toBe(
-      "SUPABASE_SERVICE_ROLE_KEY=[redacted-jwt]",
+    expect(redact(`SUPABASE_SECRET_KEY=${jwt}`)).toBe(
+      "SUPABASE_SECRET_KEY=[redacted-jwt]",
     );
   });
 

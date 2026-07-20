@@ -1,23 +1,36 @@
-// Upload a local CSV to Supabase Storage, then trigger ledger-import.
-// Usage: pnpm tsx scripts/upload-ledger.ts [path/to/ledger.csv]
+// Upload a local CSV to the ledger S3 bucket (MinIO locally), then trigger the
+// local ledger-import runner. Usage: pnpm tsx scripts/upload-ledger.ts [file.csv]
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { getDb, getEnv, loadDotenv } from "@fin/shared";
+import { S3Client, PutObjectCommand, CreateBucketCommand } from "@aws-sdk/client-s3";
+import { getEnv, loadDotenv } from "@fin/shared";
 
 loadDotenv();
 const file = process.argv[2] ?? "fixtures/ledger-sample.csv";
 const env = getEnv();
-const db = getDb();
 const filename = basename(file);
 
-const content = await readFile(file);
-const upload = await db.storage
-  .from(env.LEDGER_BUCKET)
-  .upload(filename, content, { contentType: "text/csv", upsert: true });
-if (upload.error) {
-  console.error("upload failed:", upload.error.message);
-  process.exit(1);
+const s3 = new S3Client({
+  region: env.AWS_REGION,
+  ...(env.S3_ENDPOINT ? { endpoint: env.S3_ENDPOINT, forcePathStyle: true } : {}),
+});
+
+// MinIO doesn't auto-create buckets; make sure it's there (no-op if it exists).
+try {
+  await s3.send(new CreateBucketCommand({ Bucket: env.LEDGER_BUCKET }));
+} catch (err) {
+  const name = (err as { name?: string }).name;
+  if (name !== "BucketAlreadyOwnedByYou" && name !== "BucketAlreadyExists") throw err;
 }
+
+await s3.send(
+  new PutObjectCommand({
+    Bucket: env.LEDGER_BUCKET,
+    Key: filename,
+    Body: await readFile(file),
+    ContentType: "text/csv",
+  }),
+);
 console.log(`uploaded ${filename} -> ${env.LEDGER_BUCKET}`);
 
 const res = await fetch(`http://127.0.0.1:${env.LEDGER_IMPORT_PORT}/import`, {

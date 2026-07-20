@@ -38,8 +38,8 @@ export default $config({
     // ---- Secrets (set per stage before deploy) --------------------------------
     // Required: Supabase (EU project) + Stripe webhook signing secret.
     const supabaseUrl = new sst.Secret("SupabaseUrl");
-    const supabaseAnonKey = new sst.Secret("SupabaseAnonKey");
-    const supabaseServiceRoleKey = new sst.Secret("SupabaseServiceRoleKey");
+    const supabasePublishableKey = new sst.Secret("SupabasePublishableKey");
+    const supabaseSecretKey = new sst.Secret("SupabaseSecretKey");
     const stripeWebhookSecret = new sst.Secret("StripeWebhookSecret");
     // Optional integrations — default "" so they don't block deploy; env parsing
     // treats blank as unset. Override with `sst secret set` when you wire them.
@@ -54,7 +54,7 @@ export default $config({
     // (= eu-west-1), so the SQS client picks up the right region automatically.
     const supabaseEnv = {
       SUPABASE_URL: supabaseUrl.value,
-      SUPABASE_SERVICE_ROLE_KEY: supabaseServiceRoleKey.value,
+      SUPABASE_SECRET_KEY: supabaseSecretKey.value,
     };
 
     // ---- Async normalization queue (webhook -> normalize) ---------------------
@@ -98,13 +98,24 @@ export default $config({
       },
     });
 
-    // ---- Ledger import API ----------------------------------------------------
-    // The CSV lands in Supabase Storage; a Supabase webhook calls this on upload.
-    // (Not an S3 event source — the bucket is Supabase's, not AWS's.)
-    const ledgerApi = new sst.aws.ApiGatewayV2("LedgerApi");
-    ledgerApi.route("POST /imports/ledger", {
-      handler: "services/ledger-import/src/lambda.handler",
-      environment: { ...supabaseEnv },
+    // ---- Ledger uploads: an S3 bucket that triggers ledger-import on upload ----
+    // A CSV dropped here fires the import natively (S3 event source) — no webhook,
+    // no Supabase Storage.
+    const ledgerBucket = new sst.aws.Bucket("LedgerUploads");
+    ledgerBucket.notify({
+      notifications: [
+        {
+          name: "LedgerImport",
+          function: {
+            handler: "services/ledger-import/src/lambda.handler",
+            environment: { ...supabaseEnv, LEDGER_BUCKET: ledgerBucket.name },
+            link: [ledgerBucket], // grants the function read on the bucket
+            timeout: "5 minutes",
+          },
+          events: ["s3:ObjectCreated:*"],
+          filterSuffix: ".csv",
+        },
+      ],
     });
 
     // ---- Scheduled workers ----------------------------------------------------
@@ -140,9 +151,9 @@ export default $config({
       path: "apps/web",
       environment: {
         NEXT_PUBLIC_SUPABASE_URL: supabaseUrl.value,
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: supabaseAnonKey.value,
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: supabasePublishableKey.value,
         SUPABASE_URL: supabaseUrl.value,
-        SUPABASE_SERVICE_ROLE_KEY: supabaseServiceRoleKey.value,
+        SUPABASE_SECRET_KEY: supabaseSecretKey.value,
         ADMIN_EMAILS: adminEmails.value,
         // Stripe Connect onboarding falls back to mock mode when unset — add
         // STRIPE_* secrets and a custom domain (APP_URL) before wiring real
@@ -154,7 +165,7 @@ export default $config({
       web: web.url,
       ingestApi: ingestApi.url,
       webhookApi: webhookApi.url,
-      ledgerApi: ledgerApi.url,
+      ledgerBucket: ledgerBucket.name,
       normalizeQueue: normalizeQueue.url,
     };
   },

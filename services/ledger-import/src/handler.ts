@@ -11,7 +11,7 @@ import {
 } from "@fin/shared";
 import { parseLedgerCsv } from "./parse.js";
 
-// In prod this is triggered by a Supabase Storage upload event; the event
+// In prod this is triggered by an S3 ObjectCreated event (see lambda.ts); the event
 // carries the bucket + object path. Locally the upload script POSTs the same shape.
 export interface LedgerImportEvent {
   bucket: string;

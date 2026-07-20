@@ -11,7 +11,7 @@ no RDS/VPC and therefore no NAT Gateway.
 | `Web` (Next.js/OpenNext) | the dashboard | CloudFront + Lambda |
 | `IngestApi` | `/v1/events`, `/v1/client-events` | API Gateway → `ingest` |
 | `WebhookApi` | `/webhooks/stripe` | API Gateway → `webhook-ingest` |
-| `LedgerApi` | `/imports/ledger` | API Gateway → `ledger-import` |
+| `LedgerUploads` (S3 bucket) | ledger CSV uploads | S3 `ObjectCreated` → `ledger-import` |
 | `NormalizeQueue` | async normalization | SQS → `normalize-event` |
 | `ReconcileCron` | hourly reconciliation | EventBridge `rate(1 hour)` |
 | `DailyReportCron` | daily report | EventBridge `cron(0 8 * * ? *)` |
@@ -37,11 +37,15 @@ stage on the Supabase free tier; use Pro (\$25/mo, for daily backups) for `prod`
 Required:
 
 ```sh
-pnpm sst secret set SupabaseUrl            https://<ref>.supabase.co        --stage prod
-pnpm sst secret set SupabaseAnonKey        <anon key>                        --stage prod
-pnpm sst secret set SupabaseServiceRoleKey <service-role key>               --stage prod
-pnpm sst secret set StripeWebhookSecret    whsec_...                         --stage prod
+pnpm sst secret set SupabaseUrl            https://<ref>.supabase.co   --stage prod
+pnpm sst secret set SupabasePublishableKey sb_publishable_...          --stage prod
+pnpm sst secret set SupabaseSecretKey      sb_secret_...               --stage prod
+pnpm sst secret set StripeWebhookSecret    whsec_...                   --stage prod
 ```
+
+Keys come from **Supabase → Settings → API Keys** (the new `sb_publishable_` /
+`sb_secret_` format; the legacy `anon`/`service_role` JWTs also still work in these
+same secrets if you prefer).
 
 Optional integrations (set to an empty string if unused — blank is treated as unset):
 
@@ -66,17 +70,16 @@ supabase db push
 pnpm sst deploy --stage prod      # or: pnpm deploy
 ```
 
-Outputs print the `web`, `ingestApi`, `webhookApi`, and `ledgerApi` URLs.
+Outputs print the `web`, `ingestApi`, `webhookApi` URLs and the `ledgerBucket` name.
 
 For local iteration against your own stage, `pnpm sst dev` gives live-reload Lambdas.
 
 ## Post-deploy wiring
 
 1. **Stripe webhook** → point your Stripe endpoint at `<webhookApi>/webhooks/stripe`.
-2. **Ledger uploads** → configure a Supabase webhook on `storage.objects` INSERT to POST to
-   `<ledgerApi>/imports/ledger`. (`ledger-import/src/lambda.ts` accepts either the storage
-   webhook shape `{ record: { bucket_id, name } }` or a direct `{ bucket, path }`. Confirm the
-   payload against the webhook you configure.)
+2. **Ledger uploads** → nothing to wire. Uploading a `.csv` to the `LedgerUploads` S3 bucket
+   fires `ledger-import` natively (S3 `ObjectCreated` event source). Point your upload flow (or
+   drop files) at that bucket.
 3. **APP_URL / custom domain** — add a domain to the `Web` component and set `APP_URL` before
    wiring real Stripe **Connect** onboarding.
 
