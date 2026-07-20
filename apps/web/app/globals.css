@@ -1,71 +1,73 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 :root {
-  --bg: #f6f7fb;
-  --surface: #ffffff;
-  --surface-2: #f1f3f9;
-  --hover: #fafbff;
-  --border: #e5e8f0;
-  --border-strong: #d5d9e6;
-  --ink: #111524;
-  --ink-2: #3a4157;
-  --muted: #6b7488;
-  --accent: #4f46e5;
-  --accent-weak: #eeeefe;
-  --accent-ink: #3730a3;
+  --bg: #f3f1ec;          /* warm paper, not cool app-grey */
+  --surface: #fdfcf9;      /* warm white — documents on a desk */
+  --surface-2: #edeae2;
+  --hover: #f7f5f0;
+  --border: #e2ded3;       /* warm hairline */
+  --border-strong: #cfcabc;
+  --ink: #1c1b18;          /* warm near-black, like ink */
+  --ink-2: #47443d;
+  --muted: #827e72;
+  --accent: #26506b;       /* one restrained ink-blue — no purple, no gradient */
+  --accent-weak: #e4ebef;
+  --accent-ink: #1c3d52;
 
-  --crit: #e5484d;
-  --high: #f76808;
-  --med: #f5a623;
-  --med-ink: #b7791f;
-  --low: #4f6bed;
-  --ok: #2f9e6f;
+  /* The only saturated colour in the product is the state of the money. */
+  --crit: #b5392e;
+  --high: #bc591d;
+  --med: #a5781f;
+  --med-ink: #866115;
+  --low: #4a6b82;
+  --ok: #1f7d4d;
 
-  --ok-bg: #edf9f2; --ok-border: #b7e4cd;
-  --warn-bg: #fdf1ec; --warn-border: #f3c9b6; --warn-ink: #b23c17;
-  --danger-bg: #fdeeee; --danger-border: #f6cfcf;
-  --shadow: rgba(17,21,36,0.10);
+  --ok-bg: #eaf2ea; --ok-border: #c1d8c3;
+  --warn-bg: #f6efe4; --warn-border: #e2cdac; --warn-ink: #855716;
+  --danger-bg: #f6ebe8; --danger-border: #e6c5bd;
+  --shadow: rgba(28,27,24,0.07);
 
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --sans: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --display: var(--font-display), Georgia, "Times New Roman", serif;
 }
 
 /* Dark palette — applied on explicit toggle, or by system pref when untoggled */
 :root[data-theme="dark"] {
-  --bg: #0d1017;
-  --surface: #141a24;
-  --surface-2: #1b212d;
-  --hover: #1a212c;
-  --border: #242c3a;
-  --border-strong: #33404f;
-  --ink: #e7ebf3;
-  --ink-2: #b4bccb;
-  --muted: #7e889b;
-  --accent: #6d7cff;
-  --accent-weak: #1f2442;
-  --accent-ink: #b3bcff;
+  --bg: #141310;           /* warm near-black */
+  --surface: #1c1b16;
+  --surface-2: #24221b;
+  --hover: #211f18;
+  --border: #2f2c23;
+  --border-strong: #423e32;
+  --ink: #ece8df;
+  --ink-2: #c0bbad;
+  --muted: #8a8574;
+  --accent: #7fb0c9;       /* light ink-blue on dark */
+  --accent-weak: #1c2c33;
+  --accent-ink: #a9cede;
 
-  --crit: #ff6b7d;
-  --high: #ff9d5c;
-  --med: #f5c451;
-  --med-ink: #f5c451;
-  --low: #7f9cff;
-  --ok: #46d18f;
+  --crit: #e07a6f;
+  --high: #e0955a;
+  --med: #d9ad5e;
+  --med-ink: #d9ad5e;
+  --low: #7fa3bd;
+  --ok: #4fc98a;
 
-  --ok-bg: #12261d; --ok-border: #1f3f2e;
-  --warn-bg: #2a1b12; --warn-border: #46301f; --warn-ink: #ff9b73;
-  --danger-bg: #2a1620; --danger-border: #48222f;
-  --shadow: rgba(0,0,0,0.45);
+  --ok-bg: #13241a; --ok-border: #204030;
+  --warn-bg: #271d10; --warn-border: #45331d; --warn-ink: #e0a06a;
+  --danger-bg: #26170f; --danger-border: #47281f;
+  --shadow: rgba(0,0,0,0.5);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0d1017; --surface: #141a24; --surface-2: #1b212d; --hover: #1a212c;
-    --border: #242c3a; --border-strong: #33404f; --ink: #e7ebf3; --ink-2: #b4bccb; --muted: #7e889b;
-    --accent: #6d7cff; --accent-weak: #1f2442; --accent-ink: #b3bcff;
-    --crit: #ff6b7d; --high: #ff9d5c; --med: #f5c451; --med-ink: #f5c451; --low: #7f9cff; --ok: #46d18f;
-    --ok-bg: #12261d; --ok-border: #1f3f2e; --warn-bg: #2a1b12; --warn-border: #46301f; --warn-ink: #ff9b73;
-    --danger-bg: #2a1620; --danger-border: #48222f; --shadow: rgba(0,0,0,0.45);
+    --bg: #141310; --surface: #1c1b16; --surface-2: #24221b; --hover: #211f18;
+    --border: #2f2c23; --border-strong: #423e32; --ink: #ece8df; --ink-2: #c0bbad; --muted: #8a8574;
+    --accent: #7fb0c9; --accent-weak: #1c2c33; --accent-ink: #a9cede;
+    --crit: #e07a6f; --high: #e0955a; --med: #d9ad5e; --med-ink: #d9ad5e; --low: #7fa3bd; --ok: #4fc98a;
+    --ok-bg: #13241a; --ok-border: #204030; --warn-bg: #271d10; --warn-border: #45331d; --warn-ink: #e0a06a;
+    --danger-bg: #26170f; --danger-border: #47281f; --shadow: rgba(0,0,0,0.5);
   }
 }
 
@@ -90,7 +92,7 @@ a { color: var(--accent); text-decoration: none; }
   display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; padding: 20px 14px;
 }
 .brand { display: flex; align-items: center; gap: 9px; padding: 4px 8px 16px; }
-.brand-mark { width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, var(--accent), #7c74f0); color: #fff; display: grid; place-items: center; font-size: 14px; }
+.brand-mark { width: 26px; height: 26px; border-radius: 6px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 14px; }
 .brand-name { font-weight: 650; letter-spacing: -0.02em; font-size: 15px; }
 .brand-name .dot { color: var(--accent); }
 
@@ -109,7 +111,7 @@ a { color: var(--accent); text-decoration: none; }
 /* ===== Content (full width) ===== */
 .content { flex: 1; min-width: 0; padding: 20px 34px 60px; }
 .page-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 22px; gap: 16px; }
-.page-head h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; margin: 0; }
+.page-head h1 { font-family: var(--display); font-size: 25px; font-weight: 500; letter-spacing: -0.01em; margin: 0; }
 .page-head .sub { color: var(--muted); font-size: 13px; }
 .run-pill { font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px; white-space: nowrap; }
 .run-pill .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
@@ -181,7 +183,7 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 /* ===== Auth / onboarding ===== */
 .authwrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .card-auth { width: 100%; max-width: 380px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 30px; box-shadow: 0 8px 30px var(--shadow); }
-.card-auth h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.02em; }
+.card-auth h1 { font-family: var(--display); font-size: 24px; font-weight: 500; margin: 0 0 4px; letter-spacing: -0.01em; }
 .card-auth form { display: flex; flex-direction: column; gap: 14px; margin: 20px 0 12px; }
 .card-auth label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .card-auth input { background: var(--surface); border: 1px solid var(--border-strong); border-radius: 9px; padding: 10px 12px; color: var(--ink); font-size: 14px; }
