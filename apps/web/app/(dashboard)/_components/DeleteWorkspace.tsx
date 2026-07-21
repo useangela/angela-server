@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { deleteWorkspace } from "@/app/workspace-actions";
+import SubmitButton from "@/app/_components/SubmitButton";
 
 export default function DeleteWorkspace({ workspaceName }: { workspaceName: string }) {
   const [open, setOpen] = useState(false);
@@ -60,9 +61,7 @@ export default function DeleteWorkspace({ workspaceName }: { workspaceName: stri
               </button>
               <form action={deleteWorkspace}>
                 <input type="hidden" name="confirm" value={val} />
-                <button type="submit" className="btn-danger" disabled={!match}>
-                  Delete workspace
-                </button>
+                <SubmitButton className="btn-danger" disabled={!match} pendingText="Deleting…">Delete workspace</SubmitButton>
               </form>
             </div>
           </div>

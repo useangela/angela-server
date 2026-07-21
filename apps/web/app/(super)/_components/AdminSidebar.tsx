@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "@/app/auth-actions";
+import SubmitButton from "@/app/_components/SubmitButton";
 
 function Icon({ name }: { name: string }) {
   const p: Record<string, React.ReactNode> = {
@@ -46,7 +47,7 @@ export default function AdminSidebar({ email }: { email: string }) {
       <div className="side-foot">
         <div className="email mono">{email}</div>
         <form action={signOut}>
-          <button className="signout" type="submit">Sign out</button>
+          <SubmitButton className="signout" pendingText="Signing out…">Sign out</SubmitButton>
         </form>
       </div>
     </aside>

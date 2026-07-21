@@ -5,6 +5,7 @@ import { fmtDate } from "@/lib/format";
 import { dismissNewKey } from "./actions";
 import RevokeKey from "../_components/RevokeKey";
 import CreateKey from "../_components/CreateKey";
+import SubmitButton from "@/app/_components/SubmitButton";
 import IntegrationGuide from "../_components/IntegrationGuide";
 import { STACKS } from "@/lib/snippets";
 import { highlight } from "@/lib/highlight";
@@ -71,7 +72,7 @@ export default async function DevelopersPage({
           <div className="reveal-title">Your new API key — copy it now, you won&apos;t see it again</div>
           <pre className="codeblock key">{newKey}</pre>
           <form action={dismissNewKey}>
-            <button className="btn-primary" type="submit">I&apos;ve saved it</button>
+            <SubmitButton className="btn-primary">I&apos;ve saved it</SubmitButton>
           </form>
         </div>
       )}

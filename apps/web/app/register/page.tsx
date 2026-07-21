@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { register } from "@/app/auth-actions";
 import GoogleButton from "@/app/_components/GoogleButton";
+import SubmitButton from "@/app/_components/SubmitButton";
 
 export default function RegisterPage({ searchParams }: { searchParams: { error?: string } }) {
   return (
@@ -12,7 +13,7 @@ export default function RegisterPage({ searchParams }: { searchParams: { error?:
         <form action={register}>
           <label>Email<input name="email" type="email" required autoComplete="email" /></label>
           <label>Password<input name="password" type="password" required minLength={6} autoComplete="new-password" /></label>
-          <button type="submit">Create account</button>
+          <SubmitButton pendingText="Creating…">Create account</SubmitButton>
         </form>
         <GoogleButton />
         <p className="muted">Already have an account? <Link href="/login">Sign in</Link></p>

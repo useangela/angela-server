@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getUser, getWorkspace } from "@/lib/workspace";
 import { createWorkspace } from "./actions";
+import SubmitButton from "@/app/_components/SubmitButton";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export default async function Onboarding({ searchParams }: { searchParams: { err
           {searchParams.error && <p className="error">{searchParams.error}</p>}
           <form action={createWorkspace}>
             <label>Company / merchant name<input name="name" required autoFocus /></label>
-            <button type="submit">Create workspace</button>
+            <SubmitButton pendingText="Creating…">Create workspace</SubmitButton>
           </form>
         </div>
       </main>

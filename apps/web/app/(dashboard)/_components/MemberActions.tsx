@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { changeRole, removeUser } from "../team/actions";
+import SubmitButton from "@/app/_components/SubmitButton";
 
 /**
  * Row actions behind a ⋯ menu. Changing someone's role and revoking their access
@@ -114,7 +115,7 @@ export default function MemberActions({
               </p>
               <div className="modal-actions">
                 <button type="button" className="btn-cancel" onClick={() => setModal(null)}>Cancel</button>
-                <button type="submit" className="btn-primary">Save role</button>
+                <SubmitButton pendingText="Saving…">Save role</SubmitButton>
               </div>
             </form>
           </div>
@@ -134,7 +135,7 @@ export default function MemberActions({
               <button type="button" className="btn-cancel" onClick={() => setModal(null)}>Cancel</button>
               <form action={removeUser}>
                 <input type="hidden" name="user_id" value={userId} />
-                <button type="submit" className="btn-danger">Remove access</button>
+                <SubmitButton className="btn-danger" pendingText="Removing…">Remove access</SubmitButton>
               </form>
             </div>
           </div>

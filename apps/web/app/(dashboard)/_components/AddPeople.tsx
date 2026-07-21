@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { inviteTeammate, createUser } from "../team/actions";
+import SubmitButton from "@/app/_components/SubmitButton";
 
 type Which = null | "invite" | "create";
 
@@ -55,7 +56,7 @@ export default function AddPeople() {
               </label>
               <div className="modal-actions">
                 <button type="button" className="btn-cancel" onClick={() => setOpen(null)}>Cancel</button>
-                <button type="submit" className="btn-primary">Send invite</button>
+                <SubmitButton pendingText="Sending…">Send invite</SubmitButton>
               </div>
             </form>
           </div>
@@ -94,7 +95,7 @@ export default function AddPeople() {
               </label>
               <div className="modal-actions">
                 <button type="button" className="btn-cancel" onClick={() => setOpen(null)}>Cancel</button>
-                <button type="submit" className="btn-primary">Create user</button>
+                <SubmitButton pendingText="Creating…">Create user</SubmitButton>
               </div>
             </form>
           </div>

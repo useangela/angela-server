@@ -1,21 +1,12 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useFormState } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { changePassword, type PasswordState } from "../settings/actions";
+import SubmitButton from "@/app/_components/SubmitButton";
 
 const MIN_PASSWORD = 8;
-
-/** Separate so useFormStatus can see the enclosing form's pending state. */
-function SubmitButton({ disabled }: { disabled: boolean }) {
-  const { pending } = useFormStatus();
-  return (
-    <button type="submit" className="btn-primary" disabled={disabled || pending}>
-      {pending ? "Changing…" : "Change password"}
-    </button>
-  );
-}
 
 /**
  * Changing a password signs out every other session, so it is not something to
@@ -125,7 +116,7 @@ export default function ChangePassword() {
               </label>
               <div className="modal-actions">
                 <button type="button" className="btn-cancel" onClick={close}>Cancel</button>
-                <SubmitButton disabled={tooShort || mismatch || !next} />
+                <SubmitButton disabled={tooShort || mismatch || !next} pendingText="Changing…">Change password</SubmitButton>
               </div>
             </form>
           </div>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { revokeApiKey } from "../developers/actions";
+import SubmitButton from "@/app/_components/SubmitButton";
 
 // Revoking a key instantly breaks every integration using it, so it must never
 // happen on a stray click — confirm first.
@@ -54,9 +55,7 @@ export default function RevokeKey({
               </button>
               <form action={revokeApiKey}>
                 <input type="hidden" name="id" value={id} />
-                <button type="submit" className="btn-danger">
-                  Revoke key
-                </button>
+                <SubmitButton className="btn-danger" pendingText="Revoking…">Revoke key</SubmitButton>
               </form>
             </div>
           </div>
