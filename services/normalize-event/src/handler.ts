@@ -64,9 +64,13 @@ async function handleRecord(db: any, body: string): Promise<boolean> {
       return true;
     }
 
+    // environment is part of the natural key now (0020). In-flight messages from
+    // before this field default to "test" — historical behavior for Stripe events.
+    const environment = msg.environment ?? "test";
     const up = await db.from("financial_events").upsert(
       {
         workspace_id: msg.workspace_id,
+        environment,
         source: "stripe",
         event_type: canonical.event_type,
         external_id: canonical.external_id,
@@ -77,7 +81,7 @@ async function handleRecord(db: any, body: string): Promise<boolean> {
         occurred_at: canonical.occurred_at,
         raw_event_id: msg.raw_event_id,
       },
-      { onConflict: "workspace_id,source,event_type,external_id" },
+      { onConflict: "workspace_id,source,event_type,external_id,environment" },
     );
     // status is in the context on purpose: a status our enum doesn't have is
     // how the dispute outage looked from here, and the value has to be in the

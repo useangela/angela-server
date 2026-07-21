@@ -152,4 +152,8 @@ export interface NormalizeMessageV1 {
   stripe_event_type: string;
   received_at: string;
   idempotency_key: string;
+  /** Derived from Stripe's livemode: "production" | "test". Keeps live and test
+   *  webhook traffic in separate environments. Optional for in-flight messages
+   *  enqueued before this field existed (they fall back to "test"). */
+  environment?: string;
 }

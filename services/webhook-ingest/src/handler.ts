@@ -146,6 +146,9 @@ async function runWebhook(
     stripe_event_type: stripeEvent.type,
     received_at: new Date().toISOString(),
     idempotency_key: stripeEvent.id,
+    // Stripe's own live/test split becomes the environment, so test webhooks
+    // never reconcile against live money.
+    environment: stripeEvent.livemode ? "production" : "test",
   };
   try {
     const queueUrl = await resolveNormalizeQueueUrl();
