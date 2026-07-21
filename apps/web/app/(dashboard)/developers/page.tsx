@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace, getEnvironments, getActiveEnvironment, getMyRole, canManageKeys } from "@/lib/workspace";
+import { getActiveWorkspace, getMyRole, canManageKeys } from "@/lib/workspace";
 import { fmtDate } from "@/lib/format";
 import { dismissNewKey } from "./actions";
 import RevokeKey from "../_components/RevokeKey";
@@ -16,7 +16,6 @@ interface ApiKeyRow {
   id: string;
   name: string | null;
   environment: string;
-  env_slug: string;
   kind: string;
   masked_display: string;
   status: string;
@@ -32,8 +31,6 @@ export default async function DevelopersPage({
   const ws = await getActiveWorkspace();
   if (!ws) return null;
 
-  const envs = await getEnvironments(ws.id);
-  const activeEnv = await getActiveEnvironment(ws.id);
   // UI hint only — createApiKey/revokeApiKey re-check server-side, and RLS hides
   // the keys themselves from anyone below admin.
   const manage = canManageKeys(await getMyRole(ws.id));
@@ -41,7 +38,7 @@ export default async function DevelopersPage({
   const supabase = createClient();
   const { data } = await supabase
     .from("api_keys")
-    .select("id,name,environment,env_slug,kind,masked_display,status,created_at,last_used_at")
+    .select("id,name,environment,kind,masked_display,status,created_at,last_used_at")
     .eq("workspace_id", ws.id)
     .order("created_at", { ascending: false });
   const rows = (data ?? []) as ApiKeyRow[];
@@ -64,7 +61,7 @@ export default async function DevelopersPage({
           <h1>Developers</h1>
           <div className="sub">API keys and the fin·integrity SDK — reconciliation-as-you-code</div>
         </div>
-        {manage && <CreateKey envs={envs.map((e) => ({ slug: e.slug, name: e.name }))} activeEnv={activeEnv} />}
+        {manage && <CreateKey />}
       </div>
 
       {newKey && (
@@ -91,14 +88,13 @@ export default async function DevelopersPage({
         ) : (
           <table>
             <thead>
-              <tr><th>Name</th><th>Kind</th><th>Env</th><th>Key</th><th>Last used</th><th>Status</th><th></th></tr>
+              <tr><th>Name</th><th>Kind</th><th>Key</th><th>Last used</th><th>Status</th><th></th></tr>
             </thead>
             <tbody>
               {rows.map((k) => (
                 <tr key={k.id}>
                   <td>{k.name ?? "—"}</td>
                   <td><span className="chip">{k.kind === "publishable" ? "publishable" : "secret"}</span></td>
-                  <td><span className="chip">{k.env_slug ?? k.environment}</span></td>
                   <td><span className="idcode">{k.masked_display}</span></td>
                   <td className="muted mono small">{fmtDate(k.last_used_at)}</td>
                   <td>

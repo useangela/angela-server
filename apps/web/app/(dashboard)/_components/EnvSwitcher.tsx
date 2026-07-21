@@ -19,7 +19,9 @@ export default function EnvSwitcher({
     <div className="env-switch" role="group" aria-label="Environment">
       {envs.map((e) => {
         const on = e.slug === active;
-        const isProd = e.slug === "production";
+        // Real-money cue for the conventional production names; custom slugs stay
+        // neutral (environments are free-form now, so we can't pin one exact slug).
+        const isProd = /^(production|prod|live)$/i.test(e.slug);
         return (
           <a
             key={e.slug}

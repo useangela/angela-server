@@ -9,6 +9,7 @@ import {
   fromPostgrestError,
   toFinError,
   errorBody,
+  cleanEnvironment,
   AuthError,
   ValidationError,
   InternalError,
@@ -55,17 +56,21 @@ async function runIngest(
 
   try {
     const db = getDb();
-    const { workspaceId, environment } = await authenticate(db, authorization, "secret");
+    const { workspaceId, environment: keyEnv } = await authenticate(db, authorization, "secret");
     const events = parseBatch(rawBody, MAX_EVENTS);
 
     log.info("ingest batch received", { event_count: events.length });
 
     const results: any[] = [];
+    const seenEnvs = new Set<string>();
     let accepted = 0;
     let rejected = 0;
     let retryableFailure: unknown;
 
     for (const e of events) {
+      // Sentry model: environment is a per-event, free-form tag. The key's
+      // env_slug is only a fallback, and "production" the ultimate default.
+      const environment = cleanEnvironment(e?.environment) ?? keyEnv ?? "production";
       const evCtx: ErrorContext = {
         workspace_id: workspaceId,
         environment,
@@ -75,6 +80,7 @@ async function runIngest(
       };
       try {
         const { dedup } = await ingestOne(db, workspaceId, environment, e);
+        seenEnvs.add(environment);
         results.push({ event_id: e?.event_id, status: "accepted", dedup });
         accepted++;
         if (dedup) {
@@ -101,6 +107,11 @@ async function runIngest(
         log[fin.retryable ? "error" : "warn"]("event rejected", { err: fin });
       }
     }
+
+    // Auto-discover: any environment we just wrote into becomes visible in the
+    // registry the merchant UI and reconcile read. Best-effort — the money write
+    // already succeeded, so a registry hiccup must never fail the batch.
+    await registerEnvironments(db, workspaceId, seenEnvs);
 
     // A retryable failure must NOT be flattened into a per-event rejection: the
     // SDKs treat a 2xx-with-rejections as terminal, so a database blip would
@@ -155,16 +166,19 @@ async function runClientEvents(
 
   try {
     const db = getDb();
-    const { workspaceId, environment } = await authenticate(db, authorization, "publishable");
+    const { workspaceId, environment: keyEnv } = await authenticate(db, authorization, "publishable");
     const events = parseBatch(rawBody, MAX_CLIENT_EVENTS);
 
     const rows = [];
+    const seenEnvs = new Set<string>();
     let skipped = 0;
     for (const ev of events) {
       if (!ev?.trace_id || !ev?.name) {
         skipped++;
         continue; // malformed breadcrumbs are dropped, not fatal
       }
+      const environment = cleanEnvironment(ev.environment) ?? keyEnv ?? "production";
+      seenEnvs.add(environment);
       rows.push({
         workspace_id: workspaceId,
         environment,
@@ -181,7 +195,6 @@ async function runClientEvents(
     if (rows.length === 0) {
       throw new ValidationError("invalid_breadcrumb", "no valid breadcrumbs", {
         workspace_id: workspaceId,
-        environment,
         received: events.length,
       });
     }
@@ -190,10 +203,11 @@ async function runClientEvents(
     if (ins.error) {
       throw fromPostgrestError(ins.error, {
         workspace_id: workspaceId,
-        environment,
         table: "client_events",
       });
     }
+
+    await registerEnvironments(db, workspaceId, seenEnvs);
 
     log.info("client breadcrumbs accepted", {
       accepted: rows.length,
@@ -221,7 +235,9 @@ function failure(err: unknown, ctx: LogContext, startedAt: number): [number, unk
 
 interface Principal {
   workspaceId: string;
-  environment: string;
+  // The key's optional default environment. The real environment is resolved
+  // per event (the SDK sends it); this is only the fallback when it doesn't.
+  environment: string | null;
   keyId: string;
 }
 
@@ -268,7 +284,7 @@ async function authenticate(
 
   const principal: Principal = {
     workspaceId: keyRow.workspace_id as string,
-    environment: (keyRow.env_slug as string) ?? "test",
+    environment: (keyRow.env_slug as string | null) ?? null,
     keyId: keyRow.id as string,
   };
 
@@ -290,6 +306,27 @@ async function authenticate(
   }
 
   return principal;
+}
+
+/**
+ * Register every environment this batch wrote into, so it shows up in the
+ * merchant UI and reconcile's sweep (Sentry "created on first event"). Idempotent
+ * via the (workspace_id, slug) unique constraint; best-effort — a failure here
+ * never fails a batch whose money writes already committed.
+ */
+async function registerEnvironments(db: any, workspaceId: string, envs: Set<string>): Promise<void> {
+  if (envs.size === 0) return;
+  const rows = [...envs].map((slug) => ({ workspace_id: workspaceId, slug, name: slug }));
+  const res = await db
+    .from("workspace_environments")
+    .upsert(rows, { onConflict: "workspace_id,slug", ignoreDuplicates: true });
+  if (res?.error) {
+    log.warn("environment auto-register failed (ignored)", {
+      code: "env_register_failed",
+      workspace_id: workspaceId,
+      reason: res.error.message,
+    });
+  }
 }
 
 /* -------------------------------------------------------------- validation */
@@ -504,7 +541,7 @@ async function writeEntity(
         occurred_at: occurredAt,
         raw_event_id: rawId,
       },
-      { onConflict: "workspace_id,source,external_id" },
+      { onConflict: "workspace_id,source,external_id,environment" },
     );
     if (up.error) {
       throw fromPostgrestError(up.error, { ...ctx, table: "subscriptions", status: e.status ?? "active" });
@@ -528,7 +565,7 @@ async function writeEntity(
         occurred_at: occurredAt,
         raw_event_id: rawId,
       },
-      { onConflict: "workspace_id,source,external_id" },
+      { onConflict: "workspace_id,source,external_id,environment" },
     );
     if (up.error) throw fromPostgrestError(up.error, { ...ctx, table: "payouts", status: e.status ?? null });
   } else if (e.side === "processor") {
@@ -552,7 +589,7 @@ async function writeEntity(
         subscription_id: e.subscription_id ?? null,
         raw_event_id: rawId,
       },
-      { onConflict: "workspace_id,source,event_type,external_id" },
+      { onConflict: "workspace_id,source,event_type,external_id,environment" },
     );
     // `status` in the context is what made the dispute outage unreadable:
     // "invalid input value for enum financial_event_status" means nothing until

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireStaff } from "@/lib/admin";
-import { getCustomerDetail, envFilter } from "@/lib/oversight";
+import { getCustomerDetail, envFilter, listEnvironments } from "@/lib/oversight";
 import { fmtAmount, fmtDate, TYPE_LABEL } from "@/lib/format";
 import EnvScope from "../../_components/EnvScope";
 
@@ -23,6 +23,7 @@ export default async function CustomerDetailPage({
   await requireStaff();
   const c = await getCustomerDetail(params.id, envFilter(searchParams.env));
   if (!c) notFound();
+  const envs = await listEnvironments();
 
   const unmatched = c.unmatched.byCurrency.map((m) => fmtAmount(m.minor, m.currency)).join(" · ") || "—";
   const pastDue = c.pastDueSubs.reduce<Record<string, number>>((acc, s) => {
@@ -43,7 +44,7 @@ export default async function CustomerDetailPage({
             {" · "}owner {c.ownerEmail ?? "—"}{" · "}since {fmtDate(c.createdAt)}
           </div>
         </div>
-        <EnvScope />
+        <EnvScope envs={envs} />
       </div>
 
       <div className="cards">

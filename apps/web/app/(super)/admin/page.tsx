@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireStaff } from "@/lib/admin";
-import { getOverview, envFilter, type CustomerSummary } from "@/lib/oversight";
+import { getOverview, envFilter, listEnvironments, type CustomerSummary } from "@/lib/oversight";
 import { fmtAmount } from "@/lib/format";
 import EnvScope from "./_components/EnvScope";
 
@@ -24,6 +24,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: { 
   await requireStaff(); // defense in depth — never rely on the layout alone
   const now = Date.now();
   const { overview, customers } = await getOverview(now, envFilter(searchParams.env));
+  const envs = await listEnvironments();
 
   const attention = customers
     .filter(
@@ -45,7 +46,7 @@ export default async function AdminOverview({ searchParams }: { searchParams: { 
           <h1>Operator overview</h1>
           <div className="sub">Every customer workspace</div>
         </div>
-        <EnvScope />
+        <EnvScope envs={envs} />
       </div>
 
       <div className="cards">

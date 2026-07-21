@@ -1,5 +1,5 @@
 import { requireStaff } from "@/lib/admin";
-import { getCustomers, envFilter, type CustomerSummary } from "@/lib/oversight";
+import { getCustomers, envFilter, listEnvironments, type CustomerSummary } from "@/lib/oversight";
 import CustomerFilters from "../_components/CustomerFilters";
 import CustomerTable from "../_components/CustomerTable";
 import EnvScope from "../_components/EnvScope";
@@ -17,6 +17,7 @@ export default async function CustomersPage({
   await requireStaff();
   const now = Date.now();
   let rows = await getCustomers(envFilter(searchParams.env));
+  const envs = await listEnvironments();
 
   const q = searchParams.q?.toLowerCase();
   if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || (c.ownerEmail ?? "").toLowerCase().includes(q));
@@ -37,7 +38,7 @@ export default async function CustomersPage({
           <h1>Customers</h1>
           <div className="sub">{rows.length} workspace{rows.length === 1 ? "" : "s"}</div>
         </div>
-        <EnvScope />
+        <EnvScope envs={envs} />
       </div>
       <CustomerFilters />
       <CustomerTable rows={rows} now={now} />

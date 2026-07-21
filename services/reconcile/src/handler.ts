@@ -183,6 +183,7 @@ async function runOne(
     .from("reconciliation_runs")
     .insert({
       workspace_id: ws,
+      environment,
       status: "running",
       window_start: lookbackStart.toISOString(),
       window_end: now.toISOString(),

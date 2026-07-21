@@ -5,13 +5,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 // A stand-in for the supabase-js query builder: every chain ends in a reply
 // looked up by "<table>.<op>", so a test can make one specific write fail.
 const h = vi.hoisted(() => {
-  const state: { replies: Record<string, any>; calls: string[] } = { replies: {}, calls: [] };
+  const state: { replies: Record<string, any>; calls: string[]; args: Record<string, any> } = {
+    replies: {}, calls: [], args: {},
+  };
   class Q {
     op = "select";
     constructor(public table: string) {}
     select() { return this; }
-    insert() { this.op = "insert"; return this; }
-    upsert() { this.op = "upsert"; return this; }
+    insert(v?: any) { this.op = "insert"; state.args[`${this.table}.insert`] = v; return this; }
+    upsert(v?: any) { this.op = "upsert"; state.args[`${this.table}.upsert`] = v; return this; }
     update() { this.op = "update"; return this; }
     delete() { this.op = "delete"; return this; }
     eq() { return this; }
@@ -69,6 +71,7 @@ beforeEach(() => {
     lines.push(JSON.parse(line));
   });
   h.state.calls = [];
+  h.state.args = {};
   h.state.replies = {
     "api_keys.select": { data: KEY_ROW, error: null },
     "api_keys.update": { data: null, error: null },
@@ -94,6 +97,23 @@ describe("ingest contract", () => {
       rejected: 0,
       results: [{ event_id: "evt_1", status: "accepted", dedup: false }],
     });
+  });
+
+  it("stamps a per-event environment and auto-registers it", async () => {
+    const res = await ingest(auth, body(event({ environment: "staging" })));
+    expect(res.statusCode).toBe(200);
+    // The event's env — not the key's env_slug ("test") — is what gets written.
+    expect(h.state.args["financial_events.upsert"]).toMatchObject({ environment: "staging" });
+    // …and the environment becomes discoverable in the registry.
+    expect(h.state.calls).toContain("workspace_environments.upsert");
+    expect(h.state.args["workspace_environments.upsert"]).toEqual([
+      { workspace_id: WS, slug: "staging", name: "staging" },
+    ]);
+  });
+
+  it("falls back to the key's env_slug, then production, when the event has none", async () => {
+    await ingest(auth, body(event())); // KEY_ROW.env_slug === "test"
+    expect(h.state.args["financial_events.upsert"]).toMatchObject({ environment: "test" });
   });
 
   it("keeps every status code the pre-logging contract returned", async () => {

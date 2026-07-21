@@ -249,9 +249,18 @@ export async function getCustomerDetail(id: string, env: string | null): Promise
   };
 }
 
-/** Parse the ?env= scope param into a filter slug. Default = production. */
+/** Parse the ?env= scope param into a filter slug. Absent or "all" → no filter
+ *  (environments are free-form now, so we can't assume a "production" exists). */
 export function envFilter(env: string | undefined): string | null {
-  if (env === "all") return null;
-  if (env === "test") return "test";
-  return "production";
+  if (!env || env === "all") return null;
+  return env;
+}
+
+/** Distinct environment slugs across every workspace, for the operator's scope
+ *  picker. Cross-tenant, service-role — admin surface only. */
+export async function listEnvironments(): Promise<string[]> {
+  const svc = serviceClient();
+  const res = await svc.from("workspace_environments").select("slug");
+  const slugs = new Set(((res.data ?? []) as { slug: string }[]).map((r) => r.slug));
+  return [...slugs].sort();
 }

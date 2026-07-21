@@ -2,25 +2,26 @@
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 
-// Env scope selector — defaults to production (test activity is noise for
-// oversight). Preserves any other query params (search/sort/status).
-export default function EnvScope() {
+// Env scope selector — lists the environments actually seen across customers
+// (auto-discovered), plus "All". Defaults to All. Preserves other query params.
+export default function EnvScope({ envs }: { envs: string[] }) {
   const router = useRouter();
   const sp = useSearchParams();
   const path = usePathname();
   return (
     <select
       className="filter-select"
-      value={sp.get("env") ?? "production"}
+      value={sp.get("env") ?? "all"}
       onChange={(e) => {
         const p = new URLSearchParams(sp.toString());
         p.set("env", e.target.value);
         router.push(`${path}?${p.toString()}`);
       }}
     >
-      <option value="production">Production</option>
-      <option value="test">Test</option>
       <option value="all">All environments</option>
+      {envs.map((slug) => (
+        <option key={slug} value={slug}>{slug}</option>
+      ))}
     </select>
   );
 }

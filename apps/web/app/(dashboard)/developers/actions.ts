@@ -19,18 +19,15 @@ export async function createApiKey(formData: FormData) {
 
   const name = String(formData.get("name") ?? "").trim() || "default";
   const kind = String(formData.get("kind") ?? "secret") === "publishable" ? "publishable" : "secret";
-  const envSlug = String(formData.get("env_slug") ?? "test").trim() || "test";
-  // The key STRING carries a fixed-length mode (test|live) so the 18-char prefix
-  // lookup stays valid for any env name; env_slug is the workspace environment
-  // the key writes into, and is what ingest stamps on every record.
-  const mode = envSlug === "production" ? "live" : "test";
-  const { key, prefix, hash, masked } = generateApiKey(mode, kind);
+  // Keys are env-agnostic now — the environment is a per-event tag the SDK sends,
+  // not a property of the key. The key string still carries a fixed-length mode
+  // for the 18-char prefix lookup; "live" since it no longer maps to an env.
+  const { key, prefix, hash, masked } = generateApiKey("live", kind);
 
   const svc = serviceClient();
   const { error } = await svc.from("api_keys").insert({
     workspace_id: ws.id,
-    environment: mode,
-    env_slug: envSlug,
+    environment: "live",
     kind,
     name,
     key_prefix: prefix,

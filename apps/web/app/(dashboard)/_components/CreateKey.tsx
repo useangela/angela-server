@@ -5,13 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { createApiKey } from "../developers/actions";
 import SubmitButton from "@/app/_components/SubmitButton";
 
-export default function CreateKey({
-  envs,
-  activeEnv,
-}: {
-  envs: { slug: string; name: string }[];
-  activeEnv: string;
-}) {
+export default function CreateKey() {
   const [open, setOpen] = useState(false);
   const created = useSearchParams().get("created");
 
@@ -62,17 +56,9 @@ export default function CreateKey({
                   <option value="publishable">Publishable — browser, breadcrumbs only</option>
                 </select>
               </label>
-              <label>
-                Environment
-                <select className="modal-input" name="env_slug" defaultValue={activeEnv}>
-                  {envs.map((e) => (
-                    <option key={e.slug} value={e.slug}>{e.name}</option>
-                  ))}
-                </select>
-              </label>
               <p className="muted small" style={{ margin: 0 }}>
-                Everything this key sends is stamped with that environment — a test key can never
-                write to production.
+                Environments are set per event by your code (the SDK&apos;s <code>environment</code>{" "}
+                tag) and show up here automatically — keys aren&apos;t tied to one.
               </p>
               <div className="modal-actions">
                 <button type="button" className="btn-cancel" onClick={() => setOpen(false)}>Cancel</button>
