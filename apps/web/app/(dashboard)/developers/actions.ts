@@ -42,7 +42,9 @@ export async function createApiKey(formData: FormData) {
 
   // Show-once: stash plaintext in a short-lived httpOnly cookie, revealed once then dismissed.
   cookies().set("fi_new_key", key, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 600 });
-  redirect("/developers?created=1");
+  // Unique per creation so the modal's "close on success" fires every time, not
+  // just the first (a static ?created=1 never changes, so it wouldn't re-trigger).
+  redirect(`/developers?created=${Date.now()}`);
 }
 
 export async function revokeApiKey(formData: FormData) {

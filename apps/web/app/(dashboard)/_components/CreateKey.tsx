@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import { createApiKey } from "../developers/actions";
 
 export default function CreateKey({
@@ -11,6 +12,7 @@ export default function CreateKey({
   activeEnv: string;
 }) {
   const [open, setOpen] = useState(false);
+  const created = useSearchParams().get("created");
 
   useEffect(() => {
     if (!open) return;
@@ -20,6 +22,12 @@ export default function CreateKey({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
+
+  // The create action redirects with a fresh ?created=<ts>; when that changes,
+  // creation succeeded — close the modal so the revealed key isn't hidden behind it.
+  useEffect(() => {
+    if (created) setOpen(false);
+  }, [created]);
 
   return (
     <>
