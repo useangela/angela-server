@@ -1,8 +1,20 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useFormStatus } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { createApiKey } from "../developers/actions";
+
+// Disabled + "Creating…" while the action runs, so a second click can't create a
+// second key (useFormStatus reads the enclosing form's pending state).
+function SubmitButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className="btn-primary" disabled={pending}>
+      {pending ? "Creating…" : "Create key"}
+    </button>
+  );
+}
 
 export default function CreateKey({
   envs,
@@ -75,7 +87,7 @@ export default function CreateKey({
               </p>
               <div className="modal-actions">
                 <button type="button" className="btn-cancel" onClick={() => setOpen(false)}>Cancel</button>
-                <button type="submit" className="btn-primary">Create key</button>
+                <SubmitButton />
               </div>
             </form>
           </div>
