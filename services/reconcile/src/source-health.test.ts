@@ -44,11 +44,19 @@ describe("assessSources", () => {
     expect(b!.status).toBe("silent");
   });
 
-  it("tolerates a normal daily quiet period via the 90th percentile", () => {
-    // 10 days, 3 events/day 1min apart, days 24h apart; last event 24h ago.
-    const ts: string[] = [];
-    for (let d = 0; d < 10; d++) for (let i = 0; i < 3; i++) ts.push(new Date(NOW.getTime() - (d * 24 * 60 + i) * 60000).toISOString());
-    const [a] = assessSources([one({ timestamps: ts })], NOW);
-    expect(a!.status).toBe("healthy"); // 24h silence < factor × ~24h daily-gap p90
+  it("tolerates a normal daily quiet period but flags a long one (factor×cadence branch)", () => {
+    // 10 days of 3 events/day (1min apart), days 24h apart. p90 gap ≈ 24h,
+    // so the silence threshold is max(3×24h, 2h) = 72h.
+    const daily = (lastAgoDays: number): string[] => {
+      const out: string[] = [];
+      for (let d = 0; d < 10; d++) for (let i = 0; i < 3; i++) {
+        out.push(new Date(NOW.getTime() - ((d + lastAgoDays) * 24 * 60 + i) * 60000).toISOString());
+      }
+      return out;
+    };
+    // last event 24h ago → 24h < 72h → healthy (NOT the floor: 24h already > 2h).
+    expect(assessSources([one({ timestamps: daily(1) })], NOW)[0]!.status).toBe("healthy");
+    // last event 4 days ago → 96h > 72h → silent.
+    expect(assessSources([one({ timestamps: daily(4) })], NOW)[0]!.status).toBe("silent");
   });
 });
