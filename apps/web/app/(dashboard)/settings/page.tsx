@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { getUser, getActiveWorkspace, getMyRole, getEnvironments, canDeleteWorkspace } from "@/lib/workspace";
+import { getUser, getActiveWorkspace, getMyRole, getEnvironments, canManageKeys, canDeleteWorkspace } from "@/lib/workspace";
 import { createClient } from "@/lib/supabase/server";
 import DeleteWorkspace from "../_components/DeleteWorkspace";
 import NotifyToggle from "../_components/NotifyToggle";
+import NotificationRecipients from "../_components/NotificationRecipients";
 import ChangePassword from "../_components/ChangePassword";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export default async function SettingsPage({
     .maybeSingle();
   const incidentEmail = Boolean(prefs?.incident_email);
   const dailyReport = Boolean(prefs?.daily_report);
+  const isAdmin = canManageKeys(role);
 
   return (
     <>
@@ -78,25 +80,35 @@ export default async function SettingsPage({
       </div>
 
       <div className="section-title">Notifications</div>
-      <div className="rows">
-        <div className="row">
-          <div>
-            <div>Email me when a new incident is detected</div>
-            <div className="small muted">One email per reconciliation run that opens incidents.</div>
+      {isAdmin ? (
+        <>
+          <p className="small muted" style={{ margin: "0 0 12px" }}>
+            Choose which team members are emailed for each. Incident alerts fire once per
+            reconciliation run that opens incidents; the daily report is a PDF digest.
+          </p>
+          <NotificationRecipients workspaceId={ws.id} />
+        </>
+      ) : (
+        <div className="rows">
+          <div className="row">
+            <div>
+              <div>Email me when a new incident is detected</div>
+              <div className="small muted">One email per reconciliation run that opens incidents.</div>
+            </div>
+            <NotifyToggle kind="incident_email" enabled={incidentEmail} />
           </div>
-          <NotifyToggle kind="incident_email" enabled={incidentEmail} />
-        </div>
-        <div className="row">
-          <div>
-            <div>Daily reconciliation report (PDF)</div>
-            <div className="small muted">A digest of discrepancies and records checked.</div>
+          <div className="row">
+            <div>
+              <div>Daily reconciliation report (PDF)</div>
+              <div className="small muted">A digest of discrepancies and records checked.</div>
+            </div>
+            <NotifyToggle kind="daily_report" enabled={dailyReport} />
           </div>
-          <NotifyToggle kind="daily_report" enabled={dailyReport} />
+          <div className="row">
+            <span className="label small">Delivered to {user?.email}.</span>
+          </div>
         </div>
-        <div className="row">
-          <span className="label small">Delivered to {user?.email}.</span>
-        </div>
-      </div>
+      )}
 
       {canDeleteWorkspace(role) && (
         <>

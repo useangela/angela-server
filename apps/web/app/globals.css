@@ -219,6 +219,16 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .switcher-item.active { background: var(--accent-weak); }
 .switcher-item .sw-name { flex: 1; }
 .switcher-item .chk { color: var(--accent); }
+/* "New workspace" action at the foot of the menu. */
+.switcher-new { width: 100%; display: flex; align-items: center; gap: 9px; text-align: left; background: none; border: none; padding: 8px; border-radius: 8px; cursor: pointer; font-family: var(--sans); font-size: 13px; color: var(--muted); margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; }
+.switcher-new:hover { background: var(--surface-2); color: var(--ink); }
+.sw-avatar.plus { background: none; border: 1px dashed var(--border-strong); color: var(--muted); font-weight: 400; }
+
+/* ===== Notification recipients (admin matrix) ===== */
+.recip-row { display: grid; grid-template-columns: 1fr 120px 120px; align-items: center; gap: 16px; }
+.recip-head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.recip-head span:not(:first-child) { text-align: center; }
+.recip-row > form { display: flex; justify-content: center; }
 
 /* ===== Section titles + soon ===== */
 .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; margin: 26px 2px 12px; display: flex; align-items: center; gap: 8px; }

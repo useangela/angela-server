@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getUser, getActiveWorkspace } from "@/lib/workspace";
+import { getUser, getActiveWorkspace, getMyRole, canManageKeys } from "@/lib/workspace";
 import { createClient } from "@/lib/supabase/server";
 import { serviceClient } from "@/lib/supabase/service";
 import { verifierClient } from "@/lib/supabase/verifier";
@@ -27,6 +27,49 @@ export async function setNotificationPref(formData: FormData) {
     {
       workspace_id: ws.id,
       user_id: user.id,
+      [kind]: enabled,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "workspace_id,user_id" },
+  );
+
+  revalidatePath("/settings");
+}
+
+/**
+ * Admin: choose whether a specific team member receives a notification kind.
+ * Same table as the personal toggle, but owner/admin can set it for anyone —
+ * the daily-report and incident senders already read whoever is flagged here.
+ */
+export async function setWorkspaceRecipient(formData: FormData) {
+  const user = await getUser();
+  if (!user) redirect("/login");
+  const ws = await getActiveWorkspace();
+  if (!ws) redirect("/onboarding");
+  // Enforcement, not just a hidden control: only owner/admin manage recipients.
+  if (!canManageKeys(await getMyRole(ws.id))) return;
+
+  const kind = String(formData.get("kind") ?? "") as Kind;
+  if (!KINDS.includes(kind)) return;
+  const userId = String(formData.get("user_id") ?? "");
+  const enabled = String(formData.get("enabled") ?? "") === "true";
+  if (!userId) return;
+
+  const svc = serviceClient();
+  // The user_id must actually belong to this workspace — never let a form field
+  // subscribe an arbitrary account.
+  const member = await svc
+    .from("workspace_members")
+    .select("user_id")
+    .eq("workspace_id", ws.id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!member.data) return;
+
+  await svc.from("notification_prefs").upsert(
+    {
+      workspace_id: ws.id,
+      user_id: userId,
       [kind]: enabled,
       updated_at: new Date().toISOString(),
     },
