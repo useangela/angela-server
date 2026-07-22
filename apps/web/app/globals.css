@@ -368,6 +368,18 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .modal-form { display: flex; flex-direction: column; gap: 14px; margin-top: 18px; }
 .modal-form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .modal-form select.modal-input { cursor: pointer; }
+
+/* Dropdown chevron for every select — the native arrow sits flush to the edge
+   and reads awkward, so use a custom one inset from the border with room for the
+   text. Neutral warm grey reads on both light and dark grounds. */
+.filter-select, select.modal-input, .invite-bar select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23928d80' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  padding-right: 34px;
+}
 .modal-form .modal-actions { margin-top: 6px; }
 
 /* ===== Confirm modal ===== */
