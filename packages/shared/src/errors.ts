@@ -90,7 +90,8 @@ export type ValidationCode =
   | "empty_batch"
   | "batch_too_large"
   | "invalid_breadcrumb"
-  | "invalid_import_event";
+  | "invalid_import_event"
+  | "invalid_release";
 
 /** Client statuses a validation failure is allowed to use. `retryable` stays
  *  false whichever one it is — the caller must change the request either way. */

@@ -81,7 +81,7 @@ export default $config({
       },
     });
     // One Lambda, two routes — it routes on path exactly like the local server.
-    for (const route of ["POST /v1/events", "POST /v1/client-events"]) {
+    for (const route of ["POST /v1/events", "POST /v1/client-events", "POST /v1/deploys"]) {
       ingestApi.route(route, {
         handler: "services/ingest/src/lambda.handler",
         environment: { ...supabaseEnv },

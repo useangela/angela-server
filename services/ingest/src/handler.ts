@@ -221,6 +221,62 @@ async function runClientEvents(
   }
 }
 
+// Deploy marker: authenticate a SECRET key, record a release+environment
+// marker so reconcile/dashboard can annotate incidents against deploys.
+export async function recordDeploy(
+  authorization: string | undefined,
+  rawBody: string,
+  headers: Record<string, string | string[] | undefined> = {},
+): Promise<IngestResponse> {
+  const ctx = contextFromHeaders(headers, { service: "ingest", route: "/v1/deploys" });
+  return withContext(ctx, (bound) => runDeploy(bound, authorization, rawBody));
+}
+
+async function runDeploy(
+  ctx: LogContext,
+  authorization: string | undefined,
+  rawBody: string,
+): Promise<IngestResponse> {
+  const respond = (statusCode: number, body: unknown): IngestResponse => ({
+    statusCode,
+    body,
+    headers: { "x-request-id": ctx.request_id },
+  });
+  try {
+    const db = getDb();
+    const { workspaceId, environment: keyEnv } = await authenticate(db, authorization, "secret");
+
+    let payload: any;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      throw new ValidationError("invalid_json", "invalid JSON", { bytes: rawBody.length });
+    }
+    const release = cleanRelease(payload?.release);
+    if (!release) throw new ValidationError("invalid_release", "a non-empty release label is required");
+
+    const environment = cleanEnvironment(payload?.environment) ?? keyEnv ?? "production";
+    const source = payload?.source === "sdk" ? "sdk" : "api";
+    const deployedAt =
+      typeof payload?.deployed_at === "string" && !Number.isNaN(Date.parse(payload.deployed_at))
+        ? new Date(payload.deployed_at).toISOString()
+        : new Date().toISOString();
+
+    const ins = await db
+      .from("deploys")
+      .insert({ workspace_id: workspaceId, environment, release, deployed_at: deployedAt, source })
+      .select("id")
+      .single();
+    if (ins.error) throw fromPostgrestError(ins.error, { workspace_id: workspaceId, table: "deploys" });
+
+    log.info("deploy recorded", { environment, release, source });
+    return respond(200, { id: ins.data.id });
+  } catch (err) {
+    const [statusCode, body] = failure(err, ctx, Date.now());
+    return respond(statusCode, body);
+  }
+}
+
 /** One place that turns a thrown error into a logged, classified HTTP reply. */
 function failure(err: unknown, ctx: LogContext, startedAt: number): [number, unknown] {
   const fin = toFinError(err);
@@ -327,6 +383,15 @@ async function registerEnvironments(db: any, workspaceId: string, envs: Set<stri
       reason: res.error.message,
     });
   }
+}
+
+/** Release labels are free-form (git SHA, "v2.3.0") but bounded so they stay
+ *  usable as a display value. Returns the cleaned label, or null if unusable. */
+export function cleanRelease(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const v = raw.trim();
+  if (!v || v.length > 200 || /[\n\t]/.test(v)) return null;
+  return v;
 }
 
 /* -------------------------------------------------------------- validation */

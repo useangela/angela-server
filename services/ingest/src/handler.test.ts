@@ -37,7 +37,7 @@ vi.mock("@fin/shared", async (importOriginal) => {
 });
 
 import { setLogSink } from "@fin/shared";
-import { ingest, validateEvent } from "./handler";
+import { ingest, validateEvent, recordDeploy } from "./handler";
 
 const WS = "00000000-0000-0000-0000-000000000001";
 // Shaped like a real key so the redaction path is exercised for real.
@@ -79,6 +79,7 @@ beforeEach(() => {
     "raw_events.delete": { data: null, error: null },
     "financial_events.upsert": { data: null, error: null },
     "ledger_entries.insert": { data: null, error: null },
+    "deploys.insert": { data: { id: "dep_1" }, error: null },
   };
 });
 
@@ -310,6 +311,39 @@ describe("the silent-drop failure mode", () => {
     expect(orphan!.level).toBe("error");
     expect(orphan!.raw_event_id).toBe("raw_1");
     expect(orphan!.err.context).toMatchObject({ workspace_id: WS, event_id: "evt_1", reference: "pi_123" });
+  });
+});
+
+describe("recordDeploy", () => {
+  const deployBody = (p: Record<string, unknown> = {}) =>
+    JSON.stringify({ release: "v2.3.0", ...p });
+
+  it("records a deploy and returns its id", async () => {
+    const res = await recordDeploy(auth, deployBody(), {});
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ id: "dep_1" });
+    expect(h.state.args["deploys.insert"]).toMatchObject({
+      workspace_id: WS,
+      release: "v2.3.0",
+      environment: "test", // KEY_ROW.env_slug
+      source: "api",
+    });
+  });
+
+  it("rejects a bad key with 401", async () => {
+    h.state.replies["api_keys.select"] = { data: null, error: null };
+    const res = await recordDeploy(auth, deployBody(), {});
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("rejects a blank release with 400", async () => {
+    const res = await recordDeploy(auth, deployBody({ release: "   " }), {});
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("honours an explicit environment and source", async () => {
+    await recordDeploy(auth, deployBody({ environment: "production", source: "sdk" }), {});
+    expect(h.state.args["deploys.insert"]).toMatchObject({ environment: "production", source: "sdk" });
   });
 });
 

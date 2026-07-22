@@ -11,7 +11,7 @@ import {
   toFinError,
   errorBody,
 } from "@fin/shared";
-import { ingest, ingestClientEvents } from "./handler.js";
+import { ingest, ingestClientEvents, recordDeploy } from "./handler.js";
 
 // Exposed so the browser SDK can read our id back off its own error responses.
 const CORS = {
@@ -23,7 +23,11 @@ export async function handler(
   event: APIGatewayProxyEventV2,
 ): Promise<APIGatewayProxyResultV2> {
   const path = event.rawPath || event.requestContext?.http?.path || "";
-  const isClient = path.startsWith("/v1/client-events");
+  const route = path.startsWith("/v1/client-events")
+    ? "/v1/client-events"
+    : path.startsWith("/v1/deploys")
+      ? "/v1/deploys"
+      : "/v1/events";
 
   const headers = event.headers ?? {};
   const rawBody =
@@ -33,17 +37,17 @@ export async function handler(
 
   // Open the context at the true edge so a crash before the handler runs is
   // still logged with the id we hand back. The handler joins this context.
-  const ctx = contextFromHeaders(headers, {
-    service: "ingest",
-    route: isClient ? "/v1/client-events" : "/v1/events",
-  });
+  const ctx = contextFromHeaders(headers, { service: "ingest", route });
 
   return runWithContext(ctx, async () => {
     const startedAt = Date.now();
     try {
-      const result = isClient
-        ? await ingestClientEvents(headers.authorization, rawBody, headers)
-        : await ingest(headers.authorization, rawBody, headers);
+      const result =
+        route === "/v1/client-events"
+          ? await ingestClientEvents(headers.authorization, rawBody, headers)
+          : route === "/v1/deploys"
+            ? await recordDeploy(headers.authorization, rawBody, headers)
+            : await ingest(headers.authorization, rawBody, headers);
       log.info("http request", {
         method: "POST",
         status: result.statusCode,

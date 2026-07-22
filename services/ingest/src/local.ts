@@ -9,7 +9,7 @@ import {
   toFinError,
   errorBody,
 } from "@fin/shared";
-import { ingest, ingestClientEvents } from "./handler.js";
+import { ingest, ingestClientEvents, recordDeploy } from "./handler.js";
 
 loadDotenv();
 const port = getEnv().INGEST_PORT;
@@ -33,15 +33,17 @@ const server = createServer((req, res) => {
     res.writeHead(405).end("Method Not Allowed");
     return;
   }
-  const isClient = (req.url ?? "").startsWith("/v1/client-events");
+  const url = req.url ?? "";
+  const route = url.startsWith("/v1/client-events")
+    ? "/v1/client-events"
+    : url.startsWith("/v1/deploys")
+      ? "/v1/deploys"
+      : "/v1/events";
 
   // Open the correlation context here, at the true edge, so even a crash while
   // reading the body is logged with the id we hand back to the caller. The
   // handler joins this context rather than minting a second id.
-  const ctx = contextFromHeaders(req.headers, {
-    service: "ingest",
-    route: isClient ? "/v1/client-events" : "/v1/events",
-  });
+  const ctx = contextFromHeaders(req.headers, { service: "ingest", route });
 
   runWithContext(ctx, () => {
     const startedAt = Date.now();
@@ -50,9 +52,12 @@ const server = createServer((req, res) => {
     req.on("end", async () => {
       try {
         const body = Buffer.concat(chunks).toString("utf8");
-        const result = isClient
-          ? await ingestClientEvents(req.headers.authorization, body, req.headers)
-          : await ingest(req.headers.authorization, body, req.headers);
+        const result =
+          route === "/v1/client-events"
+            ? await ingestClientEvents(req.headers.authorization, body, req.headers)
+            : route === "/v1/deploys"
+              ? await recordDeploy(req.headers.authorization, body, req.headers)
+              : await ingest(req.headers.authorization, body, req.headers);
         log.info("http request", {
           method: req.method,
           status: result.statusCode,
