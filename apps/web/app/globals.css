@@ -225,9 +225,12 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .sw-avatar.plus { background: none; border: 1px dashed var(--border-strong); color: var(--muted); font-weight: 400; }
 
 /* ===== Notification recipients (admin matrix) ===== */
-.recip-row { display: grid; grid-template-columns: 1fr 120px 120px; align-items: center; gap: 16px; }
-.recip-head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.recip-row { display: grid; grid-template-columns: 1fr 110px 110px; align-items: center; gap: 16px; }
+.recip-head { padding-top: 10px; padding-bottom: 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); background: var(--surface-2); }
 .recip-head span:not(:first-child) { text-align: center; }
+.recip-member { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.recip-email { font-size: 14px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recip-role { font-size: 12px; color: var(--muted); text-transform: capitalize; }
 .recip-row > form { display: flex; justify-content: center; }
 
 /* ===== Section titles + soon ===== */

@@ -35,9 +35,9 @@ export default async function NotificationRecipients({ workspaceId }: { workspac
         const p = prefOf.get(m.user_id);
         return (
           <div className="row recip-row" key={m.user_id}>
-            <div>
-              <div className="idcode">{emailOf.get(m.user_id) ?? m.user_id}</div>
-              <div className="small muted" style={{ textTransform: "capitalize" }}>{m.role}</div>
+            <div className="recip-member">
+              <span className="recip-email">{emailOf.get(m.user_id) ?? m.user_id}</span>
+              <span className="recip-role">{m.role}</span>
             </div>
             <RecipientToggle userId={m.user_id} kind="incident_email" enabled={Boolean(p?.incident_email)} />
             <RecipientToggle userId={m.user_id} kind="daily_report" enabled={Boolean(p?.daily_report)} />
