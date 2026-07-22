@@ -13,6 +13,7 @@ import {
 } from "@fin/shared";
 import type { FinancialEvent, LedgerEntry, Subscription, LogContext } from "@fin/shared";
 import { reconcile } from "./engine.js";
+import { detectSuspectDeploys } from "./suspect.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -120,6 +121,7 @@ async function runSweep(triggerKey?: string): Promise<ReconcileResult[]> {
           ...(triggerKey ? { triggerKey: `${triggerKey}:${environment}` } : {}),
         });
         if (r) results.push(r);
+        await detectSuspectDeploys(db, w.id, environment, new Date());
       } catch (err) {
         // One workspace/environment must never sink the rest of the sweep.
         failed++;

@@ -3,6 +3,8 @@
 // material jump past the guards is a suspect finding. Pure + unit-tested; the
 // DB wiring lives in handler.ts.
 
+import { sendMail, log, toFinError } from "@fin/shared";
+
 export interface Deploy {
   id: string;
   deployed_at: string;
@@ -100,4 +102,98 @@ export function findSuspects(
     }
   }
   return findings;
+}
+
+/** Load recent data for one (workspace, environment), detect suspect deploys,
+ *  persist them, and email newly-detected ones. Best-effort — a failure here
+ *  never fails the reconcile run. */
+export async function detectSuspectDeploys(
+  db: any,
+  workspaceId: string,
+  environment: string,
+  now: Date,
+): Promise<void> {
+  try {
+    const since = new Date(now.getTime() - (DEFAULTS.lookbackDays + DEFAULTS.maxWindowDays + 1) * DAY).toISOString();
+
+    const [depRes, incRes, evRes] = await Promise.all([
+      db.from("deploys").select("id,deployed_at").eq("workspace_id", workspaceId).eq("environment", environment)
+        .gte("deployed_at", new Date(now.getTime() - DEFAULTS.lookbackDays * DAY).toISOString())
+        .order("deployed_at", { ascending: true }),
+      // incidents joined to their event's occurred_at + amount
+      db.from("incidents")
+        .select("incident_type:type,financial_events(occurred_at,amount_minor,currency)")
+        .eq("workspace_id", workspaceId).eq("environment", environment)
+        .gte("created_at", since),
+      db.from("financial_events").select("occurred_at")
+        .eq("workspace_id", workspaceId).eq("environment", environment)
+        .gte("occurred_at", since),
+    ]);
+    const deploys = (depRes.data ?? []) as { id: string; deployed_at: string }[];
+    if (deploys.length === 0) return;
+
+    const incidents = ((incRes.data ?? []) as any[])
+      .map((r) => ({
+        incident_type: r.incident_type as string,
+        occurred_at: r.financial_events?.occurred_at as string | undefined,
+        amount_minor: (r.financial_events?.amount_minor ?? null) as string | null,
+        currency: (r.financial_events?.currency ?? null) as string | null,
+      }))
+      .filter((r) => typeof r.occurred_at === "string") as {
+        incident_type: string; occurred_at: string; amount_minor: string | null; currency: string | null;
+      }[];
+    const events = (evRes.data ?? []) as { occurred_at: string }[];
+
+    const findings = findSuspects(deploys, incidents, events, now);
+    if (findings.length === 0) return;
+
+    // Which (deploy,type) are already recorded? (so we notify only new ones)
+    const existing = await db.from("suspect_deploys")
+      .select("deploy_id,incident_type,notified_at")
+      .eq("workspace_id", workspaceId).eq("environment", environment);
+    const seen = new Map<string, { notified_at: string | null }>(
+      ((existing.data ?? []) as any[]).map((r) => [`${r.deploy_id}|${r.incident_type}`, r]),
+    );
+
+    for (const f of findings) {
+      const key = `${f.deploy_id}|${f.incident_type}`;
+      const already = seen.get(key);
+      const isNew = !already;
+      await db.from("suspect_deploys").upsert(
+        {
+          workspace_id: workspaceId,
+          environment,
+          deploy_id: f.deploy_id,
+          incident_type: f.incident_type,
+          before_rate: f.before_rate,
+          after_rate: f.after_rate,
+          incident_count: f.incident_count,
+          impact: f.impact,
+          ...(isNew ? { notified_at: new Date().toISOString() } : {}),
+        },
+        { onConflict: "workspace_id,deploy_id,incident_type" },
+      );
+      if (isNew) await notifySuspect(db, workspaceId, environment, f);
+    }
+  } catch (err) {
+    log.warn("suspect-deploy detection failed (run unaffected)", { err: toFinError(err), workspace_id: workspaceId });
+  }
+}
+
+async function notifySuspect(db: any, workspaceId: string, environment: string, f: SuspectFinding): Promise<void> {
+  const prefs = await db.from("notification_prefs").select("user_id")
+    .eq("workspace_id", workspaceId).eq("incident_email", true);
+  const subs = (prefs.data ?? []) as { user_id: string }[];
+  if (subs.length === 0) return;
+  const dollars = f.impact.map((i) => `${i.currency.toUpperCase()} ${(Number(i.minor) / 100).toFixed(2)}`).join(", ") || "—";
+  const html =
+    `<p>🚀 <strong>Suspect deploy</strong> in <strong>${environment}</strong>.</p>` +
+    `<p><code>${f.incident_type.replace(/_/g, " ")}</code> jumped ` +
+    `${(f.before_rate * 100).toFixed(1)}% → ${(f.after_rate * 100).toFixed(1)}% ` +
+    `(${f.incident_count} incidents, ${dollars}).</p>`;
+  for (const s of subs) {
+    const u = await db.auth.admin.getUserById(s.user_id);
+    const to = u.data.user?.email;
+    if (to) await sendMail({ to, subject: `Suspect deploy — ${f.incident_type} (${environment})`, html });
+  }
 }

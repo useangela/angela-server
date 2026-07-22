@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { findSuspects } from "./suspect";
+import { findSuspects, detectSuspectDeploys } from "./suspect";
 
 const iso = (daysFromNow: number) => new Date(Date.UTC(2026, 0, 10) + daysFromNow * 86400000).toISOString();
 const NOW = new Date(Date.UTC(2026, 0, 10) + 3 * 86400000); // deploy at day 0, now at day 3
@@ -56,5 +56,63 @@ describe("findSuspects", () => {
     const asymmetricIncidents = incidents(0, 15); // 0 before, 15 after (would flag if guard missing)
     const found = findSuspects(deploys, asymmetricIncidents, asymmetricEvents, NOW);
     expect(found).toHaveLength(0); // Should skip due to minEvents guard on BEFORE window
+  });
+});
+
+// Minimal Supabase-shaped fake: each from(table) returns a thenable builder
+// whose terminal result is looked up by table+op; captures upsert/update args.
+function fakeDb(data: Record<string, any[]>, captured: Record<string, any[]>) {
+  const builder = (table: string) => {
+    let op = "select";
+    const b: any = {
+      _rows: data[table] ?? [],
+      select() { return b; }, eq() { return b; }, gte() { return b; }, order() { return b; },
+      not() { return b; }, in() { return b; }, is() { return b; },
+      insert(v: any) { op = "insert"; (captured[`${table}.insert`] ??= []).push(v); return b; },
+      upsert(v: any) { op = "upsert"; (captured[`${table}.upsert`] ??= []).push(v); return b; },
+      update(v: any) { op = "update"; (captured[`${table}.update`] ??= []).push(v); return b; },
+      single() { return Promise.resolve({ data: b._rows[0] ?? null, error: null }); },
+      then(res: any) { return Promise.resolve({ data: op === "select" ? b._rows : null, error: null }).then(res); },
+    };
+    return b;
+  };
+  return {
+    from: builder,
+    auth: { admin: { getUserById: async () => ({ data: { user: { email: "ops@example.com" } } }) } },
+  };
+}
+
+describe("detectSuspectDeploys", () => {
+  it("upserts a finding and marks it notified", async () => {
+    const captured: Record<string, any[]> = {};
+    // one deploy at day 0; a spike of 20 incidents after, 1 before; steady events
+    const iso2 = (d: number) => new Date(Date.UTC(2026, 0, 10) + d * 86400000).toISOString();
+    const evs: any[] = [];
+    for (let d = -3; d < 3; d++) for (let i = 0; i < 40; i++) evs.push({ occurred_at: iso2(d + i / 40) });
+    // Shaped exactly as detectSuspectDeploys reads it: incident_type (aliased
+    // from `type`) + an embedded financial_events row.
+    const inc = (d: number) => ({
+      incident_type: "payment_missing_ledger",
+      financial_events: { occurred_at: iso2(d), amount_minor: "1000", currency: "usd" },
+    });
+    const incs: any[] = [inc(-1)];
+    for (let i = 0; i < 20; i++) incs.push(inc(1 + i / 100));
+    const db = fakeDb({
+      deploys: [{ id: "dep_1", deployed_at: iso2(0) }],
+      incidents: incs,           // table name must match the query in Step 3
+      financial_events: evs,
+      notification_prefs: [],    // empty → no email attempted in a unit test
+      suspect_deploys: [],       // nothing recorded yet → this is a NEW finding
+    } as any, captured);
+
+    await detectSuspectDeploys(db as any, "ws_1", "production", new Date(Date.UTC(2026, 0, 13)));
+
+    const upserted = captured["suspect_deploys.upsert"]?.[0];
+    expect(upserted).toMatchObject({
+      workspace_id: "ws_1", environment: "production", deploy_id: "dep_1",
+      incident_type: "payment_missing_ledger", incident_count: 20,
+    });
+    // isNew path also stamps notified_at
+    expect(upserted.notified_at).toBeTruthy();
   });
 });
