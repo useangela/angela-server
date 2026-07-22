@@ -62,7 +62,7 @@ export default async function SourceHealth({ workspaceId, environment }: { works
                   <td className="muted mono small">{ago(r.last_event_at)}</td>
                   <td className="muted small">{humanizeGap(r.typical_gap_seconds)}</td>
                   <td>
-                    <span className={`status ${r.status === "silent" ? "status-ignored" : "status-resolved"}`}>
+                    <span className={`status ${r.status === "silent" ? "status-open" : "status-resolved"}`}>
                       {r.status === "silent" ? "silent" : "healthy"}
                     </span>
                   </td>

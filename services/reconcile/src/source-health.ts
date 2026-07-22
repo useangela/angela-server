@@ -186,6 +186,7 @@ export async function assessSourceHealth(
       if (!wasSilent && nowSilent) {
         row.silent_since = nowIso;
         row.notified_at = nowIso;
+        row.resolved_at = null;
       } else if (wasSilent && !nowSilent) {
         row.silent_since = null;
         row.resolved_at = nowIso;
@@ -199,6 +200,7 @@ export async function assessSourceHealth(
     log.warn("source-health assessment failed (run unaffected)", {
       err: toFinError(err),
       workspace_id: workspaceId,
+      environment,
     });
   }
 }
