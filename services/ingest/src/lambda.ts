@@ -1,8 +1,8 @@
 // API Gateway (HTTP API v2) entry for the ingest service — the prod counterpart
-// of local.ts. Same two routes, same routing rule (path decides SDK events vs
-// browser client events), same correlation-id handling: the handler owns the
-// id, and the access line + any top-level catch reuse it rather than minting a
-// second one.
+// of local.ts. Same three routes, same routing rule (path decides SDK events
+// vs browser client events vs deploy markers), same correlation-id handling:
+// the handler owns the id, and the access line + any top-level catch reuse it
+// rather than minting a second one.
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import {
   log,

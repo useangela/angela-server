@@ -115,4 +115,31 @@ describe("detectSuspectDeploys", () => {
     // isNew path also stamps notified_at
     expect(upserted.notified_at).toBeTruthy();
   });
+
+  it("does not re-notify an already-recorded suspect", async () => {
+    const captured: Record<string, any[]> = {};
+    const iso2 = (d: number) => new Date(Date.UTC(2026, 0, 10) + d * 86400000).toISOString();
+    const evs: any[] = [];
+    for (let d = -3; d < 3; d++) for (let i = 0; i < 40; i++) evs.push({ occurred_at: iso2(d + i / 40) });
+    const inc = (d: number) => ({
+      incident_type: "payment_missing_ledger",
+      financial_events: { occurred_at: iso2(d), amount_minor: "1000", currency: "usd" },
+    });
+    const incs: any[] = [inc(-1)];
+    for (let i = 0; i < 20; i++) incs.push(inc(1 + i / 100));
+    const db = fakeDb({
+      deploys: [{ id: "dep_1", deployed_at: iso2(0) }],
+      incidents: incs,
+      financial_events: evs,
+      notification_prefs: [],
+      suspect_deploys: [{ deploy_id: "dep_1", incident_type: "payment_missing_ledger", notified_at: "2026-01-01T00:00:00Z" }],
+    } as any, captured);
+
+    await detectSuspectDeploys(db as any, "ws_1", "production", new Date(Date.UTC(2026, 0, 13)));
+
+    const upserted = captured["suspect_deploys.upsert"]?.[0];
+    expect(upserted).toMatchObject({ deploy_id: "dep_1", incident_type: "payment_missing_ledger" });
+    // not-new path never re-stamps notified_at (and thus never re-notifies)
+    expect("notified_at" in upserted).toBe(false);
+  });
 });

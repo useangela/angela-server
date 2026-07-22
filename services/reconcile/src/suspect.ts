@@ -186,8 +186,9 @@ async function notifySuspect(db: any, workspaceId: string, environment: string, 
   const subs = (prefs.data ?? []) as { user_id: string }[];
   if (subs.length === 0) return;
   const dollars = f.impact.map((i) => `${i.currency.toUpperCase()} ${(Number(i.minor) / 100).toFixed(2)}`).join(", ") || "—";
+  const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
   const html =
-    `<p>🚀 <strong>Suspect deploy</strong> in <strong>${environment}</strong>.</p>` +
+    `<p>🚀 <strong>Suspect deploy</strong> in <strong>${esc(environment)}</strong>.</p>` +
     `<p><code>${f.incident_type.replace(/_/g, " ")}</code> jumped ` +
     `${(f.before_rate * 100).toFixed(1)}% → ${(f.after_rate * 100).toFixed(1)}% ` +
     `(${f.incident_count} incidents, ${dollars}).</p>`;

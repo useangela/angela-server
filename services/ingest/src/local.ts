@@ -1,4 +1,5 @@
-// Local shim: stands in for API Gateway. POST /v1/events → ingest handler.
+// Local shim: stands in for API Gateway. Three routes — /v1/events,
+// /v1/client-events, /v1/deploys — path decides which handler runs.
 import { createServer } from "node:http";
 import {
   loadDotenv,
