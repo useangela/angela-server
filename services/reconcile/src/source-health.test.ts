@@ -1,5 +1,25 @@
 import { describe, it, expect } from "vitest";
 import { assessSources } from "./source-health";
+import { assessSourceHealth } from "./source-health";
+
+// Minimal Supabase-shaped fake: from(table) returns a thenable builder whose
+// terminal result is data[table]; captures upserts.
+function fakeDb(data: Record<string, any[]>, captured: Record<string, any[]>) {
+  const builder = (table: string) => {
+    let op = "select";
+    const b: any = {
+      _rows: data[table] ?? [],
+      select() { return b; }, eq() { return b; }, gte() { return b; }, order() { return b; }, limit() { return b; },
+      upsert(v: any) { op = "upsert"; (captured[`${table}.upsert`] ??= []).push(v); return b; },
+      then(res: any) { return Promise.resolve({ data: op === "select" ? b._rows : null, error: null }).then(res); },
+    };
+    return b;
+  };
+  return { from: builder, auth: { admin: { getUserById: async () => ({ data: { user: { email: "ops@example.com" } } }) } } };
+}
+
+const iso = (agoMin: number) => new Date(Date.UTC(2026, 5, 1, 12, 0, 0) - agoMin * 60000).toISOString();
+const NOW2 = new Date(Date.UTC(2026, 5, 1, 12, 0, 0));
 
 const NOW = new Date(Date.UTC(2026, 5, 1, 12, 0, 0));
 // `count` events spaced `gapMin` apart, the most recent one `lastAgoMin` ago.
@@ -58,5 +78,59 @@ describe("assessSources", () => {
     expect(assessSources([one({ timestamps: daily(1) })], NOW)[0]!.status).toBe("healthy");
     // last event 4 days ago → 96h > 72h → silent.
     expect(assessSources([one({ timestamps: daily(4) })], NOW)[0]!.status).toBe("silent");
+  });
+});
+
+describe("assessSourceHealth", () => {
+  it("flags a gone-dark source silent, upserts silent_since + notified_at", async () => {
+    const captured: Record<string, any[]> = {};
+    const db = fakeDb({
+      // prior: stripe learned a 900s cadence, last seen 500min ago, currently healthy
+      source_health: [{ source: "stripe", side: "processor", typical_gap_seconds: 900, last_event_at: iso(500), status: "healthy" }],
+      financial_events: [],   // empty current window → gone dark
+      ledger_entries: [],
+      notification_prefs: [], // no email attempted in a unit test
+    } as any, captured);
+
+    await assessSourceHealth(db as any, "ws_1", "production", NOW2);
+
+    const up = (captured["source_health.upsert"] ?? []).find((r) => r.source === "stripe");
+    expect(up).toMatchObject({ workspace_id: "ws_1", environment: "production", source: "stripe", status: "silent" });
+    expect(up.silent_since).toBeTruthy();
+    expect(up.notified_at).toBeTruthy();
+  });
+
+  it("does not re-stamp notified_at for an already-silent source", async () => {
+    const captured: Record<string, any[]> = {};
+    const db = fakeDb({
+      source_health: [{ source: "stripe", side: "processor", typical_gap_seconds: 900, last_event_at: iso(500), status: "silent" }],
+      financial_events: [], ledger_entries: [], notification_prefs: [],
+    } as any, captured);
+
+    await assessSourceHealth(db as any, "ws_1", "production", NOW2);
+
+    const up = (captured["source_health.upsert"] ?? []).find((r) => r.source === "stripe");
+    expect(up.status).toBe("silent");
+    expect("notified_at" in up).toBe(false); // unchanged → not in the upsert payload
+  });
+
+  it("resolves a source that resumed, setting resolved_at", async () => {
+    const captured: Record<string, any[]> = {};
+    // prior silent; current window has fresh, dense events → healthy again
+    const fresh: any[] = [];
+    // rows carry BOTH source (for the distinct-source query) and created_at (for
+    // the per-source timestamp query) — the fake serves the same rows to both.
+    for (let i = 0; i < 20; i++) fresh.push({ source: "stripe", created_at: iso(i) }); // most recent 0min ago
+    const db = fakeDb({
+      source_health: [{ source: "stripe", side: "processor", typical_gap_seconds: 900, last_event_at: iso(500), status: "silent" }],
+      financial_events: fresh, ledger_entries: [], notification_prefs: [],
+    } as any, captured);
+
+    await assessSourceHealth(db as any, "ws_1", "production", NOW2);
+
+    const up = (captured["source_health.upsert"] ?? []).find((r) => r.source === "stripe");
+    expect(up.status).toBe("healthy");
+    expect(up.resolved_at).toBeTruthy();
+    expect(up.silent_since).toBeNull();
   });
 });
