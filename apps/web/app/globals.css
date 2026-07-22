@@ -438,3 +438,9 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
   .content { padding: 16px 16px 48px; }
   .cards { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ===== Suspect deploy callouts ===== */
+.suspect-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+.suspect-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--danger-bg); border: 1px solid var(--crit); border-radius: 12px; padding: 14px 18px; }
+.suspect-title { font-weight: 600; margin-bottom: 3px; }
+.suspect-body { min-width: 0; }

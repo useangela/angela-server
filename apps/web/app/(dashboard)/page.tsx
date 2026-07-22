@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
+import { getActiveWorkspace, getActiveEnvironment, getMyRole, canManageKeys } from "@/lib/workspace";
 import type { Incident, ReconciliationRun } from "@/lib/db";
 import { SEVERITY_ORDER, SEVERITY_VARS, fmtDate } from "@/lib/format";
 import IncidentTable from "./_components/IncidentTable";
+import SuspectCallouts, { getOpenSuspects } from "./_components/SuspectCallouts";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,8 @@ export default async function Overview() {
   if (!ws) return null;
   const supabase = createClient();
   const environment = await getActiveEnvironment(ws.id);
+  const suspects = await getOpenSuspects(ws.id, environment);
+  const canManage = canManageKeys(await getMyRole(ws.id));
   const [{ data: incidents }, { data: runs }, evTotal, evReconciled] = await Promise.all([
     supabase.from("incidents").select("*").eq("workspace_id", ws.id).eq("environment", environment).order("created_at", { ascending: false }),
     supabase.from("reconciliation_runs").select("*").eq("workspace_id", ws.id).order("started_at", { ascending: false }).limit(1),
@@ -27,6 +30,7 @@ export default async function Overview() {
 
   return (
     <>
+      <SuspectCallouts suspects={suspects} canManage={canManage} />
       <div className="page-head">
         <div>
           <h1>Overview</h1>

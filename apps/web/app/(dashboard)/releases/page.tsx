@@ -2,6 +2,7 @@ import { getActiveWorkspace, getActiveEnvironment, getMyRole, canManageKeys } fr
 import { createClient } from "@/lib/supabase/server";
 import { fmtDate } from "@/lib/format";
 import RecordDeploy from "../_components/RecordDeploy";
+import SuspectCallouts, { getOpenSuspects } from "../_components/SuspectCallouts";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,7 @@ export default async function ReleasesPage({ searchParams }: { searchParams: { e
   if (!ws) return null;
   const environment = await getActiveEnvironment(ws.id);
   const canManage = canManageKeys(await getMyRole(ws.id));
+  const suspects = await getOpenSuspects(ws.id, environment);
   const supabase = createClient();
 
   const { data: deployData } = await supabase
@@ -45,6 +47,7 @@ export default async function ReleasesPage({ searchParams }: { searchParams: { e
       </div>
       {searchParams.recorded && <div className="reveal-box"><div className="reveal-title">Deploy recorded in {environment}.</div></div>}
       {searchParams.error && <p className="error">{searchParams.error}</p>}
+      <SuspectCallouts suspects={suspects} canManage={canManage} />
       <div className="table-wrap">
         {deploys.length === 0 ? (
           <p className="empty">No deploys recorded yet. Record one, or call <code>fi.recordDeploy(&quot;v2.3.0&quot;)</code> from your pipeline.</p>
