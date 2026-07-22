@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
+import { multi } from "@/lib/filters";
 import type { Subscription } from "@/lib/db";
 import SubscriptionFilters from "../_components/SubscriptionFilters";
 import SubscriptionsTable, { type SubscriptionRow } from "../_components/SubscriptionsTable";
@@ -31,8 +32,10 @@ export default async function SubscriptionsPage({
     .eq("workspace_id", ws.id)
     .eq("environment", environment);
 
-  if (searchParams.status) query = query.eq("status", searchParams.status);
-  if (searchParams.interval) query = query.eq("interval", searchParams.interval);
+  const statuses_ = multi(searchParams.status);
+  const intervals_ = multi(searchParams.interval);
+  if (statuses_.length) query = query.in("status", statuses_);
+  if (intervals_.length) query = query.in("interval", intervals_);
   if (searchParams.q) query = query.ilike("external_id", `%${searchParams.q}%`);
   // "Due" has to be part of the query, not a filter applied to the page: filtering
   // after range() would page over the unfiltered set and drop matches off the end.

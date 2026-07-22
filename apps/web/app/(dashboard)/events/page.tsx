@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
+import { multi } from "@/lib/filters";
 import type { FinancialEvent } from "@/lib/db";
 import EventsTable from "../_components/EventsTable";
 import EventsFilters from "../_components/EventsFilters";
@@ -30,8 +31,10 @@ export default async function EventsPage({ searchParams }: { searchParams: SP })
     .select("*", { count: "exact" })
     .eq("workspace_id", ws.id)
     .eq("environment", environment);
-  if (searchParams.type) query = query.eq("event_type", searchParams.type);
-  if (searchParams.status) query = query.eq("status", searchParams.status);
+  const types = multi(searchParams.type);
+  const statuses_ = multi(searchParams.status);
+  if (types.length) query = query.in("event_type", types);
+  if (statuses_.length) query = query.in("status", statuses_);
   if (searchParams.rec === "matched") query = query.not("reconciled_at", "is", null);
   if (searchParams.rec === "pending") query = query.is("reconciled_at", null);
   if (searchParams.q) query = query.ilike("external_id", `%${searchParams.q}%`);

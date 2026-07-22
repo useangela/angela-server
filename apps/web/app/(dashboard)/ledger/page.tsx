@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace, getActiveEnvironment, getMyRole, canDispose } from "@/lib/workspace";
+import { multi } from "@/lib/filters";
 import type { LedgerEntry } from "@/lib/db";
 import LedgerTable from "../_components/LedgerTable";
 import LedgerFilters from "../_components/LedgerFilters";
@@ -33,8 +34,10 @@ export default async function LedgerPage({ searchParams }: { searchParams: SP })
     .select("*", { count: "exact" })
     .eq("workspace_id", ws.id)
     .eq("environment", environment);
-  if (searchParams.type) query = query.eq("entry_type", searchParams.type);
-  if (searchParams.currency) query = query.eq("currency", searchParams.currency);
+  const types = multi(searchParams.type);
+  const currencies_ = multi(searchParams.currency);
+  if (types.length) query = query.in("entry_type", types);
+  if (currencies_.length) query = query.in("currency", currencies_);
   if (searchParams.q) query = query.ilike("external_ref", `%${searchParams.q}%`);
   query = query.order("occurred_at", { ascending: false }).range(from, from + PAGE_SIZE - 1);
 

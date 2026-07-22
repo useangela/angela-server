@@ -1,5 +1,6 @@
 import { requireStaff } from "@/lib/admin";
 import { getCustomers, envFilter, listEnvironments, type CustomerSummary } from "@/lib/oversight";
+import { multi } from "@/lib/filters";
 import CustomerFilters from "../_components/CustomerFilters";
 import CustomerTable from "../_components/CustomerTable";
 import EnvScope from "../_components/EnvScope";
@@ -21,7 +22,8 @@ export default async function CustomersPage({
 
   const q = searchParams.q?.toLowerCase();
   if (q) rows = rows.filter((c) => c.name.toLowerCase().includes(q) || (c.ownerEmail ?? "").toLowerCase().includes(q));
-  if (searchParams.status) rows = rows.filter((c) => c.onboardingStatus === searchParams.status);
+  const stages = multi(searchParams.status);
+  if (stages.length) rows = rows.filter((c) => stages.includes(c.onboardingStatus));
 
   const sort = searchParams.sort ?? "risk";
   rows = [...rows].sort((a, b) => {

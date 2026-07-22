@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
+import { multi } from "@/lib/filters";
 import type { Incident } from "@/lib/db";
 import IncidentTable from "../_components/IncidentTable";
 import IncidentFilters from "../_components/IncidentFilters";
@@ -31,10 +32,14 @@ export default async function IncidentsPage({ searchParams }: { searchParams: SP
     .select("*", { count: "exact" })
     .eq("workspace_id", ws.id)
     .eq("environment", environment);
-  if (searchParams.type) query = query.eq("type", searchParams.type);
-  if (searchParams.severity) query = query.eq("severity", searchParams.severity);
-  if (searchParams.status) query = query.eq("status", searchParams.status);
-  if (searchParams.disposition) query = query.eq("disposition", searchParams.disposition);
+  const types = multi(searchParams.type);
+  const severities = multi(searchParams.severity);
+  const statuses_ = multi(searchParams.status);
+  const dispositions = multi(searchParams.disposition);
+  if (types.length) query = query.in("type", types);
+  if (severities.length) query = query.in("severity", severities);
+  if (statuses_.length) query = query.in("status", statuses_);
+  if (dispositions.length) query = query.in("disposition", dispositions);
   if (searchParams.q) query = query.ilike("subject_external_id", `%${searchParams.q}%`);
   query = query.order("created_at", { ascending: false }).range(from, from + PAGE_SIZE - 1);
 

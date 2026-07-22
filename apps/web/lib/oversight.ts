@@ -1,4 +1,5 @@
 import { serviceClient } from "@/lib/supabase/service";
+import { multi } from "@/lib/filters";
 import type { Incident, ReconciliationRun } from "@/lib/db";
 
 // Cross-tenant oversight queries for the operator superdashboard. Everything here
@@ -37,11 +38,11 @@ const maxIso = (a: string | null, b: string | null) => (!a ? b : !b ? a : a > b 
 // The default is production — test activity is integration noise for real oversight.
 // reconciliation_runs has no environment column, so run-health stays workspace-level.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const withEnv = <T>(q: T, env: string | null): T => (env ? (q as any).eq("environment", env) : q);
+const withEnv = <T>(q: T, envs: string[]): T => (envs.length ? (q as any).in("environment", envs) : q);
 
 /** One summary row per customer workspace. A handful of bulk selects, aggregated
  *  in JS keyed by workspace_id — no N+1. */
-export async function getCustomers(env: string | null): Promise<CustomerSummary[]> {
+export async function getCustomers(env: string[]): Promise<CustomerSummary[]> {
   const svc = serviceClient();
   const [ws, inc, runs, fe, keys, members, users] = await Promise.all([
     svc.from("workspaces").select("id,name,onboarding_status,owner_user_id,created_at"),
@@ -125,7 +126,7 @@ const QUIET_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Aggregate KPIs. Reuses getCustomers() for the per-customer roll-ups, plus one
  *  join query for money-at-risk (open incidents -> their financial event). */
-export async function getOverview(now: number, env: string | null): Promise<{ overview: Overview; customers: CustomerSummary[] }> {
+export async function getOverview(now: number, env: string[]): Promise<{ overview: Overview; customers: CustomerSummary[] }> {
   const customers = await getCustomers(env);
   const svc = serviceClient();
 
@@ -188,7 +189,7 @@ export interface CustomerDetail {
 
 /** One customer's full health. Single workspace → every query is workspace-filtered
  *  and cheap; no JS full scans here. Returns null if the workspace doesn't exist. */
-export async function getCustomerDetail(id: string, env: string | null): Promise<CustomerDetail | null> {
+export async function getCustomerDetail(id: string, env: string[]): Promise<CustomerDetail | null> {
   const svc = serviceClient();
   const wsRes = await svc
     .from("workspaces")
@@ -249,11 +250,11 @@ export async function getCustomerDetail(id: string, env: string | null): Promise
   };
 }
 
-/** Parse the ?env= scope param into a filter slug. Absent or "all" → no filter
- *  (environments are free-form now, so we can't assume a "production" exists). */
-export function envFilter(env: string | undefined): string | null {
-  if (!env || env === "all") return null;
-  return env;
+/** Parse the ?env= scope param into a list of environment slugs (comma-separated,
+ *  multi-select). Empty → no filter (environments are free-form, so we can't
+ *  assume a "production" exists). */
+export function envFilter(env: string | undefined): string[] {
+  return multi(env);
 }
 
 /** Distinct environment slugs across every workspace, for the operator's scope

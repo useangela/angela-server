@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import Dropdown from "@/app/(dashboard)/_components/Dropdown";
+import { multi } from "@/lib/filters";
 
 const STATUSES = [["", "All stages"], ["active", "Active"], ["stripe_connected", "Connecting"], ["created", "New"]];
 const SORTS = [["risk", "Risk"], ["name", "Name"], ["events", "Last event"], ["reconcile", "Last reconcile"]];
@@ -27,7 +28,7 @@ export default function CustomerFilters() {
       <form onSubmit={onSearch} className="filters-search">
         <input name="q" defaultValue={sp.get("q") ?? ""} placeholder="Search customer…" className="filter-input" />
       </form>
-      <Dropdown ariaLabel="Stage" value={sp.get("status") ?? ""} onChange={(v) => set("status", v)}
+      <Dropdown multiple ariaLabel="Stage" values={multi(sp.get("status"))} onValuesChange={(vs) => set("status", vs.join(","))}
         options={STATUSES.map(([value, label]) => ({ value, label }))} />
       <Dropdown ariaLabel="Sort" value={sp.get("sort") ?? "risk"} onChange={(v) => set("sort", v)}
         options={SORTS.map(([value, label]) => ({ value, label: `Sort: ${label}` }))} />

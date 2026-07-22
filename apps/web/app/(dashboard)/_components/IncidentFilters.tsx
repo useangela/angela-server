@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import Dropdown from "./Dropdown";
+import { multi } from "@/lib/filters";
 
 const TYPES = [
   ["", "All types"],
@@ -46,13 +47,13 @@ export default function IncidentFilters({ page, pages }: { page: number; pages: 
       <form onSubmit={onSearch} className="filters-search">
         <input name="q" defaultValue={sp.get("q") ?? ""} placeholder="Search by subject…" className="filter-input" />
       </form>
-      <Dropdown ariaLabel="Type" value={sp.get("type") ?? ""} onChange={(v) => setParam("type", v)}
+      <Dropdown multiple ariaLabel="Type" values={multi(sp.get("type"))} onValuesChange={(vs) => setParam("type", vs.join(","))}
         options={TYPES.map(([value, label]) => ({ value, label }))} />
-      <Dropdown ariaLabel="Severity" value={sp.get("severity") ?? ""} onChange={(v) => setParam("severity", v)}
+      <Dropdown multiple ariaLabel="Severity" values={multi(sp.get("severity"))} onValuesChange={(vs) => setParam("severity", vs.join(","))}
         options={SEVERITIES.map(([value, label]) => ({ value, label }))} />
-      <Dropdown ariaLabel="Status" value={sp.get("status") ?? ""} onChange={(v) => setParam("status", v)}
+      <Dropdown multiple ariaLabel="Status" values={multi(sp.get("status"))} onValuesChange={(vs) => setParam("status", vs.join(","))}
         options={STATUSES.map(([value, label]) => ({ value, label }))} />
-      <Dropdown ariaLabel="Disposition" value={sp.get("disposition") ?? ""} onChange={(v) => setParam("disposition", v)}
+      <Dropdown multiple ariaLabel="Disposition" values={multi(sp.get("disposition"))} onValuesChange={(vs) => setParam("disposition", vs.join(","))}
         options={DISPOS.map(([value, label]) => ({ value, label }))} />
       <div className="pager">
         <button type="button" className="pager-btn" disabled={page <= 1} onClick={() => goPage(page - 1)}>←</button>

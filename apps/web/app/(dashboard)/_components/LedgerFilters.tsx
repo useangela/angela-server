@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import Dropdown from "./Dropdown";
+import { multi } from "@/lib/filters";
 
 const TYPES = [["", "All types"], ["payment", "Payment"], ["refund", "Refund"]];
 
@@ -38,18 +39,20 @@ export default function LedgerFilters({
         <input name="q" defaultValue={sp.get("q") ?? ""} placeholder="Search by reference…" className="filter-input" />
       </form>
       <Dropdown
+        multiple
         ariaLabel="Type"
-        value={sp.get("type") ?? ""}
-        onChange={(v) => setParam("type", v)}
+        values={multi(sp.get("type"))}
+        onValuesChange={(vs) => setParam("type", vs.join(","))}
         options={TYPES.map(([value, label]) => ({ value, label }))}
       />
       {/* Options come from the data that actually exists — offering a currency
           with no rows behind it just looks like a broken filter. */}
       {currencies.length > 1 && (
         <Dropdown
+          multiple
           ariaLabel="Currency"
-          value={sp.get("currency") ?? ""}
-          onChange={(v) => setParam("currency", v)}
+          values={multi(sp.get("currency"))}
+          onValuesChange={(vs) => setParam("currency", vs.join(","))}
           options={[{ value: "", label: "All currencies" }, ...currencies.map((c) => ({ value: c, label: c.toUpperCase() }))]}
         />
       )}

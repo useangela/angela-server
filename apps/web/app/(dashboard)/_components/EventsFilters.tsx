@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import Dropdown from "./Dropdown";
+import { multi } from "@/lib/filters";
 
 const TYPES = [["", "All types"], ["payment", "Payment"], ["refund", "Refund"]];
 const RECS = [["", "Any state"], ["matched", "Matched"], ["pending", "Unmatched"]];
@@ -48,18 +49,20 @@ export default function EventsFilters({
         <input name="q" defaultValue={sp.get("q") ?? ""} placeholder="Search by ID…" className="filter-input" />
       </form>
       <Dropdown
+        multiple
         ariaLabel="Type"
-        value={sp.get("type") ?? ""}
-        onChange={(v) => setParam("type", v)}
+        values={multi(sp.get("type"))}
+        onValuesChange={(vs) => setParam("type", vs.join(","))}
         options={TYPES.map(([value, label]) => ({ value, label }))}
       />
       {/* Only statuses that exist here — offering "Failed" when nothing has ever
           failed just looks like the filter is broken. */}
       {statuses.length > 1 && (
         <Dropdown
+          multiple
           ariaLabel="Status"
-          value={sp.get("status") ?? ""}
-          onChange={(v) => setParam("status", v)}
+          values={multi(sp.get("status"))}
+          onValuesChange={(vs) => setParam("status", vs.join(","))}
           options={[{ value: "", label: "All statuses" }, ...statuses.map((s) => ({ value: s, label: LABEL[s] ?? s }))]}
         />
       )}

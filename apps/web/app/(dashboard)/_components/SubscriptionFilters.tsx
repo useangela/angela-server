@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import Dropdown from "./Dropdown";
+import { multi } from "@/lib/filters";
 
 export default function SubscriptionFilters({
   page,
@@ -43,17 +44,19 @@ export default function SubscriptionFilters({
           no rows behind it just looks like a broken filter. */}
       {statuses.length > 1 && (
         <Dropdown
+          multiple
           ariaLabel="Status"
-          value={sp.get("status") ?? ""}
-          onChange={(v) => setParam("status", v)}
+          values={multi(sp.get("status"))}
+          onValuesChange={(vs) => setParam("status", vs.join(","))}
           options={[{ value: "", label: "All statuses" }, ...statuses.map((s) => ({ value: s, label: s.replace(/_/g, " ") }))]}
         />
       )}
       {intervals.length > 1 && (
         <Dropdown
+          multiple
           ariaLabel="Interval"
-          value={sp.get("interval") ?? ""}
-          onChange={(v) => setParam("interval", v)}
+          values={multi(sp.get("interval"))}
+          onValuesChange={(vs) => setParam("interval", vs.join(","))}
           options={[{ value: "", label: "All intervals" }, ...intervals.map((i) => ({ value: i, label: `/ ${i}` }))]}
         />
       )}

@@ -391,11 +391,14 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .dropdown-trigger .dd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dropdown-trigger .dd-chev { color: var(--muted); flex-shrink: 0; }
 .dropdown-menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 100%; margin: 0; padding: 5px; list-style: none; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow); max-height: 280px; overflow-y: auto; }
-.dropdown-option { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 10px; border-radius: 7px; font-size: 13px; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.dropdown-option { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 7px; font-size: 13px; color: var(--ink); cursor: pointer; white-space: nowrap; }
 .dropdown.wide .dropdown-option { font-size: 14px; }
+.dropdown-option .dd-opt-label { flex: 1; }
 .dropdown-option.active { background: var(--surface-2); }
 .dropdown-option.selected { color: var(--accent-ink); font-weight: 600; }
 .dropdown-option .dd-check { color: var(--accent); }
+.dropdown-option .dd-box { width: 15px; height: 15px; flex-shrink: 0; border: 1.5px solid var(--border-strong); border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; line-height: 1; color: #fff; }
+.dropdown-option .dd-box.on { background: var(--accent); border-color: var(--accent); }
 .modal-form .modal-actions { margin-top: 6px; }
 
 /* ===== Confirm modal ===== */
