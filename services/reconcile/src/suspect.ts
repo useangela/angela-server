@@ -86,7 +86,7 @@ export function findSuspects(
       const byCurrency = new Map<string, bigint>();
       for (const inc of after) {
         if (inc.amount_minor == null) continue;
-        const cur = inc.currency ?? "usd";
+        const cur = inc.currency ?? "unknown";
         byCurrency.set(cur, (byCurrency.get(cur) ?? 0n) + BigInt(inc.amount_minor));
       }
       findings.push({

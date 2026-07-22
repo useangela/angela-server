@@ -42,4 +42,19 @@ describe("findSuspects", () => {
     expect(found).toHaveLength(1);
     expect(found[0]!.before_rate).toBe(0);
   });
+
+  it("skips when only the AFTER window meets minEvents", () => {
+    // Construct events where BEFORE < 20 but AFTER >= 20
+    const asymmetricEvents = [
+      { occurred_at: iso(-1.5) },
+      { occurred_at: iso(-1.4) },
+      { occurred_at: iso(-1.3) },
+      { occurred_at: iso(-1.2) },
+      { occurred_at: iso(-1.1) },
+      ...Array.from({ length: 22 }, (_, i) => ({ occurred_at: iso(0.1 + i * 0.1) })),
+    ];
+    const asymmetricIncidents = incidents(0, 15); // 0 before, 15 after (would flag if guard missing)
+    const found = findSuspects(deploys, asymmetricIncidents, asymmetricEvents, NOW);
+    expect(found).toHaveLength(0); // Should skip due to minEvents guard on BEFORE window
+  });
 });
