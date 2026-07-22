@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import Dropdown from "./Dropdown";
 
 export default function SubscriptionFilters({
   page,
@@ -41,22 +42,28 @@ export default function SubscriptionFilters({
       {/* Options come from the data that actually exists — offering a status with
           no rows behind it just looks like a broken filter. */}
       {statuses.length > 1 && (
-        <select className="filter-select" value={sp.get("status") ?? ""} onChange={(e) => setParam("status", e.target.value)}>
-          <option value="">All statuses</option>
-          {statuses.map((s) => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}
-        </select>
+        <Dropdown
+          ariaLabel="Status"
+          value={sp.get("status") ?? ""}
+          onChange={(v) => setParam("status", v)}
+          options={[{ value: "", label: "All statuses" }, ...statuses.map((s) => ({ value: s, label: s.replace(/_/g, " ") }))]}
+        />
       )}
       {intervals.length > 1 && (
-        <select className="filter-select" value={sp.get("interval") ?? ""} onChange={(e) => setParam("interval", e.target.value)}>
-          <option value="">All intervals</option>
-          {intervals.map((i) => <option key={i} value={i}>/ {i}</option>)}
-        </select>
+        <Dropdown
+          ariaLabel="Interval"
+          value={sp.get("interval") ?? ""}
+          onChange={(v) => setParam("interval", v)}
+          options={[{ value: "", label: "All intervals" }, ...intervals.map((i) => ({ value: i, label: `/ ${i}` }))]}
+        />
       )}
       {/* The reason this page exists: money that should have been collected. */}
-      <select className="filter-select" value={sp.get("due") ?? ""} onChange={(e) => setParam("due", e.target.value)}>
-        <option value="">All subscriptions</option>
-        <option value="1">Due only</option>
-      </select>
+      <Dropdown
+        ariaLabel="Due"
+        value={sp.get("due") ?? ""}
+        onChange={(v) => setParam("due", v)}
+        options={[{ value: "", label: "All subscriptions" }, { value: "1", label: "Due only" }]}
+      />
       <div className="pager">
         <button type="button" className="pager-btn" disabled={page <= 1} onClick={() => goPage(page - 1)}>←</button>
         <span className="pager-info">{page} / {pages}</span>

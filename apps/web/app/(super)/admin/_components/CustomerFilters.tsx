@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import Dropdown from "@/app/(dashboard)/_components/Dropdown";
 
 const STATUSES = [["", "All stages"], ["active", "Active"], ["stripe_connected", "Connecting"], ["created", "New"]];
 const SORTS = [["risk", "Risk"], ["name", "Name"], ["events", "Last event"], ["reconcile", "Last reconcile"]];
@@ -26,12 +27,10 @@ export default function CustomerFilters() {
       <form onSubmit={onSearch} className="filters-search">
         <input name="q" defaultValue={sp.get("q") ?? ""} placeholder="Search customer…" className="filter-input" />
       </form>
-      <select className="filter-select" value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value)}>
-        {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-      <select className="filter-select" value={sp.get("sort") ?? "risk"} onChange={(e) => set("sort", e.target.value)}>
-        {SORTS.map(([v, l]) => <option key={v} value={v}>Sort: {l}</option>)}
-      </select>
+      <Dropdown ariaLabel="Stage" value={sp.get("status") ?? ""} onChange={(v) => set("status", v)}
+        options={STATUSES.map(([value, label]) => ({ value, label }))} />
+      <Dropdown ariaLabel="Sort" value={sp.get("sort") ?? "risk"} onChange={(v) => set("sort", v)}
+        options={SORTS.map(([value, label]) => ({ value, label: `Sort: ${label}` }))} />
     </div>
   );
 }

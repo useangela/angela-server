@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { inviteTeammate, createUser } from "../team/actions";
 import SubmitButton from "@/app/_components/SubmitButton";
+import Dropdown from "./Dropdown";
 
 type Which = null | "invite" | "create";
 
@@ -48,11 +49,17 @@ export default function AddPeople() {
               </label>
               <label>
                 Role
-                <select className="modal-input" name="role" defaultValue="member">
-                  <option value="viewer">Viewer — read only</option>
-                  <option value="member">Member — can triage incidents</option>
-                  <option value="admin">Admin — can manage keys and people</option>
-                </select>
+                <Dropdown
+                  wide
+                  name="role"
+                  defaultValue="member"
+                  ariaLabel="Role"
+                  options={[
+                    { value: "viewer", label: "Viewer — read only" },
+                    { value: "member", label: "Member — can triage incidents" },
+                    { value: "admin", label: "Admin — can manage keys and people" },
+                  ]}
+                />
               </label>
               <div className="modal-actions">
                 <button type="button" className="btn-cancel" onClick={() => setOpen(null)}>Cancel</button>
@@ -87,11 +94,17 @@ export default function AddPeople() {
               </label>
               <label>
                 Role
-                <select className="modal-input" name="role" defaultValue="member">
-                  <option value="viewer">Viewer — read only</option>
-                  <option value="member">Member — can triage incidents</option>
-                  <option value="admin">Admin — can manage keys and people</option>
-                </select>
+                <Dropdown
+                  wide
+                  name="role"
+                  defaultValue="member"
+                  ariaLabel="Role"
+                  options={[
+                    { value: "viewer", label: "Viewer — read only" },
+                    { value: "member", label: "Member — can triage incidents" },
+                    { value: "admin", label: "Admin — can manage keys and people" },
+                  ]}
+                />
               </label>
               <div className="modal-actions">
                 <button type="button" className="btn-cancel" onClick={() => setOpen(null)}>Cancel</button>

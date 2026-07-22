@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { createApiKey } from "../developers/actions";
 import SubmitButton from "@/app/_components/SubmitButton";
+import Dropdown from "./Dropdown";
 
 export default function CreateKey() {
   const [open, setOpen] = useState(false);
@@ -51,10 +52,16 @@ export default function CreateKey() {
               </label>
               <label>
                 Type
-                <select className="modal-input" name="kind" defaultValue="secret">
-                  <option value="secret">Secret — backend, ingests events</option>
-                  <option value="publishable">Publishable — browser, breadcrumbs only</option>
-                </select>
+                <Dropdown
+                  wide
+                  name="kind"
+                  defaultValue="secret"
+                  ariaLabel="Key type"
+                  options={[
+                    { value: "secret", label: "Secret — backend, ingests events" },
+                    { value: "publishable", label: "Publishable — browser, breadcrumbs only" },
+                  ]}
+                />
               </label>
               <p className="muted small" style={{ margin: 0 }}>
                 Environments are set per event by your code (the SDK&apos;s <code>environment</code>{" "}

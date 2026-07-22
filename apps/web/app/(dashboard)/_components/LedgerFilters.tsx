@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import Dropdown from "./Dropdown";
 
 const TYPES = [["", "All types"], ["payment", "Payment"], ["refund", "Refund"]];
 
@@ -36,16 +37,21 @@ export default function LedgerFilters({
       <form onSubmit={onSearch} className="filters-search">
         <input name="q" defaultValue={sp.get("q") ?? ""} placeholder="Search by reference…" className="filter-input" />
       </form>
-      <select className="filter-select" value={sp.get("type") ?? ""} onChange={(e) => setParam("type", e.target.value)}>
-        {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
+      <Dropdown
+        ariaLabel="Type"
+        value={sp.get("type") ?? ""}
+        onChange={(v) => setParam("type", v)}
+        options={TYPES.map(([value, label]) => ({ value, label }))}
+      />
       {/* Options come from the data that actually exists — offering a currency
           with no rows behind it just looks like a broken filter. */}
       {currencies.length > 1 && (
-        <select className="filter-select" value={sp.get("currency") ?? ""} onChange={(e) => setParam("currency", e.target.value)}>
-          <option value="">All currencies</option>
-          {currencies.map((c) => <option key={c} value={c}>{c.toUpperCase()}</option>)}
-        </select>
+        <Dropdown
+          ariaLabel="Currency"
+          value={sp.get("currency") ?? ""}
+          onChange={(v) => setParam("currency", v)}
+          options={[{ value: "", label: "All currencies" }, ...currencies.map((c) => ({ value: c, label: c.toUpperCase() }))]}
+        />
       )}
       <div className="pager">
         <button type="button" className="pager-btn" disabled={page <= 1} onClick={() => goPage(page - 1)}>←</button>

@@ -380,6 +380,22 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
   background-position: right 14px center;
   padding-right: 34px;
 }
+
+/* ===== Custom dropdown (replaces native <select> so the open menu is a real
+   element we position BELOW the trigger, never overlapping it) ===== */
+.dropdown { position: relative; display: inline-block; }
+.dropdown.wide { display: block; width: 100%; }
+.dropdown-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-width: 120px; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 9px; padding: 8px 12px; font-size: 13px; color: var(--ink); font-family: var(--sans); cursor: pointer; }
+.dropdown.wide .dropdown-trigger { padding: 10px 12px; font-size: 14px; }
+.dropdown-trigger:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.dropdown-trigger .dd-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-trigger .dd-chev { color: var(--muted); flex-shrink: 0; }
+.dropdown-menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 100%; margin: 0; padding: 5px; list-style: none; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 10px 30px var(--shadow); max-height: 280px; overflow-y: auto; }
+.dropdown-option { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 10px; border-radius: 7px; font-size: 13px; color: var(--ink); cursor: pointer; white-space: nowrap; }
+.dropdown.wide .dropdown-option { font-size: 14px; }
+.dropdown-option.active { background: var(--surface-2); }
+.dropdown-option.selected { color: var(--accent-ink); font-weight: 600; }
+.dropdown-option .dd-check { color: var(--accent); }
 .modal-form .modal-actions { margin-top: 6px; }
 
 /* ===== Confirm modal ===== */

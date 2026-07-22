@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { changeRole, removeUser } from "../team/actions";
 import SubmitButton from "@/app/_components/SubmitButton";
+import Dropdown from "./Dropdown";
 
 /**
  * Row actions behind a ⋯ menu. Changing someone's role and revoking their access
@@ -104,11 +105,18 @@ export default function MemberActions({
               <input type="hidden" name="user_id" value={userId} />
               <label>
                 New role
-                <select className="modal-input" name="role" defaultValue={role} autoFocus>
-                  <option value="viewer">Viewer — read only</option>
-                  <option value="member">Member — can triage incidents</option>
-                  <option value="admin">Admin — can manage keys and people</option>
-                </select>
+                <Dropdown
+                  wide
+                  autoFocus
+                  name="role"
+                  defaultValue={role}
+                  ariaLabel="New role"
+                  options={[
+                    { value: "viewer", label: "Viewer — read only" },
+                    { value: "member", label: "Member — can triage incidents" },
+                    { value: "admin", label: "Admin — can manage keys and people" },
+                  ]}
+                />
               </label>
               <p className="muted small" style={{ margin: 0 }}>
                 There is exactly one owner per workspace, so nobody can be promoted to owner.

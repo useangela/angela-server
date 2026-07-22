@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import Dropdown from "./Dropdown";
 
 const TYPES = [
   ["", "All types"],
@@ -45,18 +46,14 @@ export default function IncidentFilters({ page, pages }: { page: number; pages: 
       <form onSubmit={onSearch} className="filters-search">
         <input name="q" defaultValue={sp.get("q") ?? ""} placeholder="Search by subject…" className="filter-input" />
       </form>
-      <select className="filter-select" value={sp.get("type") ?? ""} onChange={(e) => setParam("type", e.target.value)}>
-        {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-      <select className="filter-select" value={sp.get("severity") ?? ""} onChange={(e) => setParam("severity", e.target.value)}>
-        {SEVERITIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-      <select className="filter-select" value={sp.get("status") ?? ""} onChange={(e) => setParam("status", e.target.value)}>
-        {STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-      <select className="filter-select" value={sp.get("disposition") ?? ""} onChange={(e) => setParam("disposition", e.target.value)}>
-        {DISPOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
+      <Dropdown ariaLabel="Type" value={sp.get("type") ?? ""} onChange={(v) => setParam("type", v)}
+        options={TYPES.map(([value, label]) => ({ value, label }))} />
+      <Dropdown ariaLabel="Severity" value={sp.get("severity") ?? ""} onChange={(v) => setParam("severity", v)}
+        options={SEVERITIES.map(([value, label]) => ({ value, label }))} />
+      <Dropdown ariaLabel="Status" value={sp.get("status") ?? ""} onChange={(v) => setParam("status", v)}
+        options={STATUSES.map(([value, label]) => ({ value, label }))} />
+      <Dropdown ariaLabel="Disposition" value={sp.get("disposition") ?? ""} onChange={(v) => setParam("disposition", v)}
+        options={DISPOS.map(([value, label]) => ({ value, label }))} />
       <div className="pager">
         <button type="button" className="pager-btn" disabled={page <= 1} onClick={() => goPage(page - 1)}>←</button>
         <span className="pager-info">{page} / {pages}</span>

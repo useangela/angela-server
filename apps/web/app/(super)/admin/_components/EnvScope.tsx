@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import Dropdown from "@/app/(dashboard)/_components/Dropdown";
 
 // Env scope selector — lists the environments actually seen across customers
 // (auto-discovered), plus "All". Defaults to All. Preserves other query params.
@@ -9,19 +10,15 @@ export default function EnvScope({ envs }: { envs: string[] }) {
   const sp = useSearchParams();
   const path = usePathname();
   return (
-    <select
-      className="filter-select"
+    <Dropdown
+      ariaLabel="Environment scope"
       value={sp.get("env") ?? "all"}
-      onChange={(e) => {
+      onChange={(v) => {
         const p = new URLSearchParams(sp.toString());
-        p.set("env", e.target.value);
+        p.set("env", v);
         router.push(`${path}?${p.toString()}`);
       }}
-    >
-      <option value="all">All environments</option>
-      {envs.map((slug) => (
-        <option key={slug} value={slug}>{slug}</option>
-      ))}
-    </select>
+      options={[{ value: "all", label: "All environments" }, ...envs.map((slug) => ({ value: slug, label: slug }))]}
+    />
   );
 }
