@@ -3,6 +3,7 @@ import {
   getEnv,
   getDb,
   downloadText,
+  cleanEnvironment,
   log,
   newId,
   runWithContext,
@@ -38,15 +39,20 @@ async function runImport(event: LedgerImportEvent): Promise<LedgerImportSummary>
   const db = getDb();
   const startedAt = Date.now();
 
-  const text = await downloadText(event.bucket, event.path);
+  const { text, metadata } = await downloadText(event.bucket, event.path);
   const filename = event.path.split("/").pop() ?? event.path;
+  // The uploader tags the file's environment via S3 object metadata
+  // (x-amz-meta-environment); a plain upload defaults to production so a live
+  // Stripe charge reconciles against a straight ledger drop out of the box.
+  const environment = cleanEnvironment(metadata.environment) ?? "production";
   const { rows, errors } = parseLedgerCsv(text);
   const batchId = randomUUID();
-  addContext({ workspace_id: env.WORKSPACE_ID, batch_id: batchId, filename });
+  addContext({ workspace_id: env.WORKSPACE_ID, environment, batch_id: batchId, filename });
 
   if (rows.length > 0) {
     const payload = rows.map((r) => ({
       workspace_id: env.WORKSPACE_ID,
+      environment,
       external_ref: r.external_ref,
       entry_type: r.entry_type,
       amount_minor: r.amount_minor,
@@ -56,11 +62,12 @@ async function runImport(event: LedgerImportEvent): Promise<LedgerImportSummary>
       source_filename: filename,
       source_row_num: r.source_row_num,
     }));
-    // Idempotent per (workspace, filename, row): re-importing the same file
-    // overwrites its slots instead of duplicating.
+    // Idempotent per (workspace, environment, filename, row): re-importing the
+    // same file overwrites its slots instead of duplicating — and the same
+    // filename in two environments stays two distinct sets of rows.
     const up = await db
       .from("ledger_entries")
-      .upsert(payload, { onConflict: "workspace_id,source_filename,source_row_num" });
+      .upsert(payload, { onConflict: "workspace_id,source_filename,source_row_num,environment" });
     if (up.error) {
       throw fromPostgrestError(up.error, {
         workspace_id: env.WORKSPACE_ID,

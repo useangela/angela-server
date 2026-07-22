@@ -1,5 +1,8 @@
 // Upload a local CSV to the ledger S3 bucket (MinIO locally), then trigger the
-// local ledger-import runner. Usage: pnpm tsx scripts/upload-ledger.ts [file.csv]
+// local ledger-import runner.
+//   Usage: pnpm tsx scripts/upload-ledger.ts [file.csv] [environment]
+// The environment is stamped as S3 object metadata (x-amz-meta-environment);
+// ledger-import reads it and defaults to production when absent.
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { S3Client, PutObjectCommand, CreateBucketCommand } from "@aws-sdk/client-s3";
@@ -7,6 +10,7 @@ import { getEnv, loadDotenv } from "@fin/shared";
 
 loadDotenv();
 const file = process.argv[2] ?? "fixtures/ledger-sample.csv";
+const environment = process.argv[3] ?? "production";
 const env = getEnv();
 const filename = basename(file);
 
@@ -29,9 +33,10 @@ await s3.send(
     Key: filename,
     Body: await readFile(file),
     ContentType: "text/csv",
+    Metadata: { environment },
   }),
 );
-console.log(`uploaded ${filename} -> ${env.LEDGER_BUCKET}`);
+console.log(`uploaded ${filename} (environment=${environment}) -> ${env.LEDGER_BUCKET}`);
 
 const res = await fetch(`http://127.0.0.1:${env.LEDGER_IMPORT_PORT}/import`, {
   method: "POST",

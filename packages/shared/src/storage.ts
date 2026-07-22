@@ -18,12 +18,16 @@ function s3(): S3Client {
   return client;
 }
 
-// Download a text object (the ledger CSV) from an S3 bucket.
-export async function downloadText(bucket: string, path: string): Promise<string> {
-  let body;
+// Download a text object (the ledger CSV) from an S3 bucket, plus its user
+// metadata (x-amz-meta-*). The AWS SDK lowercases metadata keys. Metadata is how
+// the uploader tags the file's environment — the S3 key stays a plain filename.
+export async function downloadText(
+  bucket: string,
+  path: string,
+): Promise<{ text: string; metadata: Record<string, string> }> {
+  let res;
   try {
-    const res = await s3().send(new GetObjectCommand({ Bucket: bucket, Key: path }));
-    body = res.Body;
+    res = await s3().send(new GetObjectCommand({ Bucket: bucket, Key: path }));
   } catch (err) {
     // S3 unreachable / throttled is transient; retrying the import is safe — the
     // row upsert is idempotent per file+row.
@@ -34,12 +38,12 @@ export async function downloadText(bucket: string, path: string): Promise<string
       reason: (err as Error).message,
     });
   }
-  if (!body) {
+  if (!res.Body) {
     throw new InternalError("invariant_violation", "S3 returned no body and no error", {
       upstream: "s3",
       bucket,
       path,
     });
   }
-  return await body.transformToString();
+  return { text: await res.Body.transformToString(), metadata: res.Metadata ?? {} };
 }
