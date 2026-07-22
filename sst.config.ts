@@ -153,11 +153,15 @@ export default $config({
     // ---- Dashboard (Next.js SSR via OpenNext) ---------------------------------
     const web = new sst.aws.Nextjs("Web", {
       path: "apps/web",
+      // The dashboard's ledger upload PUTs the CSV here; the bucket then triggers
+      // ledger-import. link grants the write; LEDGER_BUCKET is the target name.
+      link: [ledgerBucket],
       environment: {
         NEXT_PUBLIC_SUPABASE_URL: supabaseUrl.value,
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: supabasePublishableKey.value,
         SUPABASE_URL: supabaseUrl.value,
         SUPABASE_SECRET_KEY: supabaseSecretKey.value,
+        LEDGER_BUCKET: ledgerBucket.name,
         ADMIN_EMAILS: adminEmails.value,
         // Stripe Connect onboarding falls back to mock mode when unset — add
         // STRIPE_* secrets and a custom domain (APP_URL) before wiring real

@@ -1,8 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
-import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
+import { getActiveWorkspace, getActiveEnvironment, getMyRole, canDispose } from "@/lib/workspace";
 import type { LedgerEntry } from "@/lib/db";
 import LedgerTable from "../_components/LedgerTable";
 import LedgerFilters from "../_components/LedgerFilters";
+import UploadLedger from "../_components/UploadLedger";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
@@ -12,6 +13,8 @@ interface SP {
   currency?: string;
   q?: string;
   page?: string;
+  uploaded?: string;
+  error?: string;
 }
 
 export default async function LedgerPage({ searchParams }: { searchParams: SP }) {
@@ -19,6 +22,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: SP })
   if (!ws) return null;
   const supabase = createClient();
   const environment = await getActiveEnvironment(ws.id);
+  const canUpload = canDispose(await getMyRole(ws.id));
 
   const page = Math.max(1, parseInt(searchParams.page ?? "1", 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
@@ -57,7 +61,17 @@ export default async function LedgerPage({ searchParams }: { searchParams: SP })
           <h1>Ledger</h1>
           <div className="sub">{total} entr{total === 1 ? "y" : "ies"} — click a row to trace the transaction</div>
         </div>
+        {canUpload && <UploadLedger environment={environment} />}
       </div>
+      {searchParams.uploaded && (
+        <div className="reveal-box">
+          <div className="reveal-title">CSV uploaded — importing into {environment} now.</div>
+          <p className="muted small" style={{ margin: 0 }}>
+            Entries appear here within a moment. Refresh if you don&apos;t see them yet.
+          </p>
+        </div>
+      )}
+      {searchParams.error && <p className="error">{searchParams.error}</p>}
       <LedgerFilters page={page} pages={pages} currencies={currencies} />
       <LedgerTable rows={rows} filtered={filtered} />
     </>

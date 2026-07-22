@@ -373,6 +373,14 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .btn-cancel { background: none; border: 1px solid var(--border-strong); color: var(--ink-2); padding: 8px 14px; border-radius: 8px; cursor: pointer; font-family: var(--sans); font-size: 13px; }
 .btn-cancel:hover { background: var(--surface-2); }
 
+/* File picker (ledger CSV upload) — a labelled drop target over a hidden input. */
+.file-field { position: relative; display: flex; align-items: center; gap: 10px; border: 1.5px dashed var(--border-strong); border-radius: 10px; padding: 14px; cursor: pointer; background: var(--surface); transition: border-color 0.15s ease, background 0.15s ease; }
+.file-field:hover, .file-field:focus-within { border-color: var(--accent); background: var(--surface-2); }
+.file-field input[type="file"] { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.file-field svg { color: var(--muted); flex-shrink: 0; }
+.file-field .file-name { font-size: 13px; color: var(--ink); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-field .file-name.empty { color: var(--muted); font-family: var(--sans); }
+
 /* ===== Team ===== */
 .you { font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent-ink); background: var(--accent-weak); border-radius: 999px; padding: 1px 6px; margin-left: 8px; }
 

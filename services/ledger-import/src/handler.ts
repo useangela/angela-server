@@ -41,17 +41,21 @@ async function runImport(event: LedgerImportEvent): Promise<LedgerImportSummary>
 
   const { text, metadata } = await downloadText(event.bucket, event.path);
   const filename = event.path.split("/").pop() ?? event.path;
-  // The uploader tags the file's environment via S3 object metadata
-  // (x-amz-meta-environment); a plain upload defaults to production so a live
-  // Stripe charge reconciles against a straight ledger drop out of the box.
+  // The uploader tags the file via S3 object metadata (x-amz-meta-*). The web
+  // dashboard sets both; the local script and a direct drop may set neither.
+  //   - environment: a plain upload defaults to production, so a live Stripe
+  //     charge reconciles against a straight ledger drop out of the box.
+  //   - workspace-id: the uploading workspace (the app is multi-tenant); falls
+  //     back to the deployment's WORKSPACE_ID for single-tenant/direct uploads.
   const environment = cleanEnvironment(metadata.environment) ?? "production";
+  const workspaceId = isUuid(metadata["workspace-id"]) ? metadata["workspace-id"] : env.WORKSPACE_ID;
   const { rows, errors } = parseLedgerCsv(text);
   const batchId = randomUUID();
-  addContext({ workspace_id: env.WORKSPACE_ID, environment, batch_id: batchId, filename });
+  addContext({ workspace_id: workspaceId, environment, batch_id: batchId, filename });
 
   if (rows.length > 0) {
     const payload = rows.map((r) => ({
-      workspace_id: env.WORKSPACE_ID,
+      workspace_id: workspaceId,
       environment,
       external_ref: r.external_ref,
       entry_type: r.entry_type,
@@ -70,7 +74,7 @@ async function runImport(event: LedgerImportEvent): Promise<LedgerImportSummary>
       .upsert(payload, { onConflict: "workspace_id,source_filename,source_row_num,environment" });
     if (up.error) {
       throw fromPostgrestError(up.error, {
-        workspace_id: env.WORKSPACE_ID,
+        workspace_id: workspaceId,
         table: "ledger_entries",
         batch_id: batchId,
         filename,
@@ -90,4 +94,9 @@ async function runImport(event: LedgerImportEvent): Promise<LedgerImportSummary>
     duration_ms: Date.now() - startedAt,
   });
   return { batch_id: batchId, filename, inserted: rows.length, errors };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isUuid(v: string | undefined): v is string {
+  return typeof v === "string" && UUID_RE.test(v);
 }
