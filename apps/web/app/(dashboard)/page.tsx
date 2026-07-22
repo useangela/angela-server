@@ -5,6 +5,7 @@ import type { Incident, ReconciliationRun } from "@/lib/db";
 import { SEVERITY_ORDER, SEVERITY_VARS, fmtDate } from "@/lib/format";
 import IncidentTable from "./_components/IncidentTable";
 import SuspectCallouts, { getOpenSuspects } from "./_components/SuspectCallouts";
+import { getSilentSources } from "./_components/SourceHealth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ export default async function Overview() {
   if (!ws) return null;
   const supabase = createClient();
   const environment = await getActiveEnvironment(ws.id);
+  const silentSources = await getSilentSources(ws.id, environment);
   const suspects = await getOpenSuspects(ws.id, environment);
   const canManage = canManageKeys(await getMyRole(ws.id));
   const [{ data: incidents }, { data: runs }, evTotal, evReconciled] = await Promise.all([
@@ -30,6 +32,12 @@ export default async function Overview() {
 
   return (
     <>
+      {silentSources.length > 0 && (
+        <div className="silent-banner">
+          🔕 {silentSources.length === 1 ? "A source has" : `${silentSources.length} sources have`} gone silent in {environment}:{" "}
+          <strong>{silentSources.join(", ")}</strong>. <a href="/integrations">Check source health →</a>
+        </div>
+      )}
       <SuspectCallouts suspects={suspects} canManage={canManage} />
       <div className="page-head">
         <div>

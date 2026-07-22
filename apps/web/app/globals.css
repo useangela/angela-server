@@ -444,3 +444,7 @@ details pre { margin: 10px 0 2px; padding: 12px; background: #0f1424; color: #d7
 .suspect-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--danger-bg); border: 1px solid var(--crit); border-radius: 12px; padding: 14px 18px; }
 .suspect-title { font-weight: 600; margin-bottom: 3px; }
 .suspect-body { min-width: 0; }
+
+/* ===== Silent-source banner ===== */
+.silent-banner { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-ink); border-radius: 12px; padding: 12px 18px; margin-bottom: 20px; font-size: 13.5px; }
+.silent-banner a { color: var(--warn-ink); font-weight: 600; }

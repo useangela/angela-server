@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getActiveWorkspace } from "@/lib/workspace";
+import { getActiveWorkspace, getActiveEnvironment } from "@/lib/workspace";
+import SourceHealth from "../_components/SourceHealth";
 
 export const dynamic = "force-dynamic";
 
@@ -49,8 +50,10 @@ function Card({ item, note }: { item: Item; note?: string }) {
 
 export default async function IntegrationsPage() {
   const ws = await getActiveWorkspace();
+  const environment = ws ? await getActiveEnvironment(ws.id) : "production";
   return (
     <>
+      {ws && <SourceHealth workspaceId={ws.id} environment={environment} />}
       <div className="page-head">
         <div>
           <h1>Integrations</h1>
