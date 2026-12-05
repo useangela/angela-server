@@ -4,6 +4,11 @@
 # Unmaintained crates deep in the AWS/SeaORM trees are reported, not fatal;
 # vulnerabilities are.
 unmaintained = "workspace"
+ignore = [
+  # chrono flagged unmaintained (no vulnerability). It is the time type of
+  # SeaORM and NestRS's public APIs; moving off it is their move first.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; pinned by SeaORM/NestRS APIs" },
+]
 
 [bans]
 multiple-versions = "allow"
