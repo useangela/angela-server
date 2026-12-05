@@ -45,13 +45,21 @@ pub struct LedgerImportService {
 }
 
 fn transient<E: std::error::Error + 'static>(what: &'static str, err: &E) -> AngelaError {
-    AngelaError::transient("storage_error", format!("{what}: {}", nest_rs::core::error_message(err)))
+    AngelaError::transient(
+        "storage_error",
+        format!("{what}: {}", nest_rs::core::error_message(err)),
+    )
 }
 
 impl LedgerImportService {
     pub async fn import(&self, key: &str) -> Result<ImportOutcome, AngelaError> {
         let started = std::time::Instant::now();
-        let Some(meta) = self.storage.head(key).await.map_err(|e| transient("head object", &e))? else {
+        let Some(meta) = self
+            .storage
+            .head(key)
+            .await
+            .map_err(|e| transient("head object", &e))?
+        else {
             tracing::warn!(target: crate::TARGET, key, "ledger object is gone; nothing to import");
             return Ok(ImportOutcome::Missing);
         };
@@ -81,7 +89,11 @@ impl LedgerImportService {
             .unwrap_or(self.config.workspace_id);
         let filename = key.rsplit('/').next().unwrap_or(key).to_owned();
 
-        let bytes = self.storage.get_bytes(key).await.map_err(|e| transient("get object", &e))?;
+        let bytes = self
+            .storage
+            .get_bytes(key)
+            .await
+            .map_err(|e| transient("get object", &e))?;
         let text = String::from_utf8_lossy(&bytes);
         let ParseResult { rows, errors } = parse_ledger_csv(&text);
         let batch_id = Uuid::new_v4();
@@ -149,7 +161,11 @@ impl LedgerImportService {
             duration_ms = started.elapsed().as_millis(),
             "ledger import complete",
         );
-        Ok(ImportOutcome::Imported { batch_id, inserted: rows.len(), errors })
+        Ok(ImportOutcome::Imported {
+            batch_id,
+            inserted: rows.len(),
+            errors,
+        })
     }
 }
 
@@ -167,8 +183,14 @@ impl SqsListener for LedgerUploadsListener {
         let S3EventNotification::Records(records) = S3EventNotification::parse(&message)? else {
             return Ok(()); // s3:TestEvent, sent when the notification is configured
         };
-        for record in records.iter().filter(|r| r.event_name.starts_with("ObjectCreated")) {
-            self.ledger.import(&record.key).await.map_err(anyhow::Error::new)?;
+        for record in records
+            .iter()
+            .filter(|r| r.event_name.starts_with("ObjectCreated"))
+        {
+            self.ledger
+                .import(&record.key)
+                .await
+                .map_err(anyhow::Error::new)?;
         }
         Ok(())
     }

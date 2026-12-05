@@ -1241,7 +1241,7 @@ mod tests {
 }
 
 /// Runs against the local Postgres (`ANGELA_TEST_DATABASE_URL`, else the dev
-/// stack's `localhost:54322/angela`) on a fresh workspace it deletes after; a
+/// stack's `localhost:54322/postgres`) on a fresh workspace it deletes after; a
 /// database that cannot be reached skips it.
 #[cfg(test)]
 mod db_tests {
@@ -1265,7 +1265,7 @@ mod db_tests {
     };
     use crate::reconcile::ReconcileModule;
 
-    const URL: &str = "postgres://postgres@localhost:54322/angela?sslmode=disable";
+    const URL: &str = "postgres://postgres:postgres@localhost:54322/postgres?sslmode=disable";
     const POOL_UNIT: nest_rs::core::operation_log::Unit =
         nest_rs::core::unit!("features.tick", target: "features", kind: Internal);
 

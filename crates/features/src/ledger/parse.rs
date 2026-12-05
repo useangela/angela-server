@@ -58,7 +58,11 @@ pub fn parse_timestamp(ts: &str) -> Option<DateTime<FixedOffset>> {
     if let Ok(d) = NaiveDate::parse_from_str(ts, "%Y-%m-%d") {
         return Some(d.and_hms_opt(0, 0, 0)?.and_utc().fixed_offset());
     }
-    for fmt in ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%d %H:%M"] {
+    for fmt in [
+        "%Y-%m-%dT%H:%M:%S%.f",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%d %H:%M",
+    ] {
         if let Ok(t) = NaiveDateTime::parse_from_str(ts, fmt) {
             return Some(t.and_utc().fixed_offset());
         }
@@ -156,7 +160,8 @@ mod tests {
 
     #[test]
     fn handles_zero_decimal_currencies_and_thousands_separators() {
-        let csv = "external_ref,type,amount,currency,timestamp\nch_jpy,payment,\"1,000\",jpy,2024-07-11";
+        let csv =
+            "external_ref,type,amount,currency,timestamp\nch_jpy,payment,\"1,000\",jpy,2024-07-11";
         let rows = parse_ledger_csv(csv).rows;
         assert_eq!(rows[0].amount_minor, 1000);
         assert_eq!(rows[0].currency, "jpy");
@@ -180,9 +185,17 @@ mod tests {
         let ParseResult { rows, errors } = parse_ledger_csv(csv);
         assert_eq!(rows.len(), 1);
         assert_eq!(errors.len(), 2);
-        assert!(errors[0].reason.contains("invalid type"), "{}", errors[0].reason);
+        assert!(
+            errors[0].reason.contains("invalid type"),
+            "{}",
+            errors[0].reason
+        );
         assert_eq!(errors[0].row, 3);
-        assert!(errors[1].reason.contains("missing reference"), "{}", errors[1].reason);
+        assert!(
+            errors[1].reason.contains("missing reference"),
+            "{}",
+            errors[1].reason
+        );
     }
 
     #[test]
@@ -195,9 +208,18 @@ mod tests {
     #[test]
     fn reads_the_timestamp_forms_ledgers_export() {
         let iso = |s: &str| parse_timestamp(s).map(|t| t.to_rfc3339());
-        assert_eq!(iso("2024-07-11").as_deref(), Some("2024-07-11T00:00:00+00:00"));
-        assert_eq!(iso("2024-07-11 10:30:00").as_deref(), Some("2024-07-11T10:30:00+00:00"));
-        assert_eq!(iso("2024-07-11T10:30:00+02:00").as_deref(), Some("2024-07-11T10:30:00+02:00"));
+        assert_eq!(
+            iso("2024-07-11").as_deref(),
+            Some("2024-07-11T00:00:00+00:00")
+        );
+        assert_eq!(
+            iso("2024-07-11 10:30:00").as_deref(),
+            Some("2024-07-11T10:30:00+00:00")
+        );
+        assert_eq!(
+            iso("2024-07-11T10:30:00+02:00").as_deref(),
+            Some("2024-07-11T10:30:00+02:00")
+        );
         assert_eq!(iso("yesterday"), None);
     }
 }

@@ -8,13 +8,25 @@ use nest_rs::config::{Bound, DurationBounds, Floor, Surface, config};
 use nest_rs::core::Secret;
 
 const LOOKBACK: DurationBounds = DurationBounds::secs(
-    Floor::Units(Bound::new(60, "a shorter window reconciles nothing a tick could miss")),
-    Bound::new(90 * 24 * 3600, "past 90 days a run reloads more history than it can act on"),
+    Floor::Units(Bound::new(
+        60,
+        "a shorter window reconciles nothing a tick could miss",
+    )),
+    Bound::new(
+        90 * 24 * 3600,
+        "past 90 days a run reloads more history than it can act on",
+    ),
 );
 
 const GRACE: DurationBounds = DurationBounds::secs(
-    Floor::Units(Bound::new(60, "a shorter grace flags money still in flight")),
-    Bound::new(30 * 24 * 3600, "past 30 days a missing entry is never flagged in time"),
+    Floor::Units(Bound::new(
+        60,
+        "a shorter grace flags money still in flight",
+    )),
+    Bound::new(
+        30 * 24 * 3600,
+        "past 30 days a missing entry is never flagged in time",
+    ),
 );
 
 #[config(namespace = "app")]

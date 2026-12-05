@@ -1,11 +1,11 @@
-// Seed demo merchants (auth users + workspace + Stripe connection + sample data
-// + reconciliation incidents) for local testing. Idempotent: re-running resets
-// each merchant's data. Usage: pnpm tsx scripts/seed-demo.ts
-import { getDb, loadDotenv } from "@angela/shared";
-import { handler as reconcile } from "../services/reconcile/src/handler.js";
+// Seed demo merchants (auth users + workspace + Stripe connection + sample data)
+// for local testing. Idempotent: re-running resets each merchant's data. The
+// incidents come from a reconcile pass the worker runs afterwards
+// (`make seed-users` does both).
+// Usage: pnpm --filter @angela/web seed-demo
+import { adminDb } from "./env.mts";
 
-loadDotenv();
-const db = getDb();
+const db = adminDb();
 
 const PASSWORD = "demo1234";
 
@@ -162,10 +162,7 @@ async function seedMerchant(m: Merchant): Promise<{ slug: string; userId: string
   );
   if (le.error) throw le.error;
 
-  const result = await reconcile({ workspaceId: wsId, triggerKey: `seed-${wsId}` });
-  console.log(
-    `  ${m.name.padEnd(16)} ${m.email.padEnd(20)} pw=${PASSWORD}  ->  incidents: ${result?.created ?? 0}`,
-  );
+  console.log(`  ${m.name.padEnd(16)} ${m.email.padEnd(20)} pw=${PASSWORD}  ->  workspace ${wsId}`);
   return { slug: m.slug, userId, wsId };
 }
 
@@ -188,4 +185,4 @@ if (seeded.acme && seeded.globex) {
   );
   console.log("\n  acme@demo.test is also a member of Globex; globex@demo.test of Acme");
 }
-console.log("\nDone. Log in at http://localhost:3002/login");
+console.log("\nDone. Now `docker compose run --rm worker reconcile-once` raises the incidents; log in at http://localhost:3002/login");

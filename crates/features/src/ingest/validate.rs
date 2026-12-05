@@ -74,7 +74,9 @@ pub fn event_context(e: &Value, extra: &Context) -> Context {
 pub fn validate_event(e: &Value, context: &Context) -> Result<ValidatedEvent, AngelaError> {
     let ctx = event_context(e, context);
     let refuse = |code: &'static str, message: &str, field: &str| {
-        AngelaError::validation(code, message).with("field", field).with_context(&ctx)
+        AngelaError::validation(code, message)
+            .with("field", field)
+            .with_context(&ctx)
     };
 
     let side = match e.get("side").and_then(Value::as_str) {
@@ -88,15 +90,27 @@ pub fn validate_event(e: &Value, context: &Context) -> Result<ValidatedEvent, An
     let event_type = match e.get("event_type").and_then(Value::as_str) {
         Some(t) if KINDS.contains(&t) => t.to_owned(),
         _ => {
-            return Err(refuse("invalid_event_type", "invalid event_type", "event_type")
-                .with("received", e.get("event_type").cloned().unwrap_or(Value::Null))
-                .with("allowed", json!(KINDS)));
+            return Err(
+                refuse("invalid_event_type", "invalid event_type", "event_type")
+                    .with(
+                        "received",
+                        e.get("event_type").cloned().unwrap_or(Value::Null),
+                    )
+                    .with("allowed", json!(KINDS)),
+            );
         }
     };
     if !truthy(e.get("reference")) {
-        return Err(refuse("missing_reference", "missing reference", "reference"));
+        return Err(refuse(
+            "missing_reference",
+            "missing reference",
+            "reference",
+        ));
     }
-    let minor = e.get("amount").and_then(|a| a.get("minor")).filter(|v| !v.is_null());
+    let minor = e
+        .get("amount")
+        .and_then(|a| a.get("minor"))
+        .filter(|v| !v.is_null());
     let amount_minor = minor
         .and_then(|m| text(Some(m)))
         .filter(|s| {
@@ -110,20 +124,33 @@ pub fn validate_event(e: &Value, context: &Context) -> Result<ValidatedEvent, An
             "invalid amount.minor (integer minor units required)",
             "amount.minor",
         )
-        .with("received", minor.and_then(|m| text(Some(m))).map_or(Value::Null, Value::String)));
+        .with(
+            "received",
+            minor
+                .and_then(|m| text(Some(m)))
+                .map_or(Value::Null, Value::String),
+        ));
     };
     let currency = text(e.get("amount").and_then(|a| a.get("currency")))
         .unwrap_or_default()
         .to_lowercase();
     if currency.is_empty() {
-        return Err(refuse("missing_currency", "missing amount.currency", "amount.currency"));
+        return Err(refuse(
+            "missing_currency",
+            "missing amount.currency",
+            "amount.currency",
+        ));
     }
     let anchor = [e.get("idempotency_key"), e.get("event_id")]
         .into_iter()
         .find_map(|v| v.filter(|v| !v.is_null()).and_then(|v| text(Some(v))))
         .filter(|s| !s.is_empty());
     let Some(anchor) = anchor else {
-        return Err(refuse("missing_idempotency_key", "missing idempotency_key", "idempotency_key"));
+        return Err(refuse(
+            "missing_idempotency_key",
+            "missing idempotency_key",
+            "idempotency_key",
+        ));
     };
 
     let source = text(e.get("source")).unwrap_or_else(|| {
@@ -146,8 +173,9 @@ pub fn validate_event(e: &Value, context: &Context) -> Result<ValidatedEvent, An
 
 /// The envelope `{ "events": [...] }`, bounded by `max`.
 pub fn parse_batch(raw: &[u8], max: usize) -> Result<Vec<Value>, AngelaError> {
-    let payload: Value = serde_json::from_slice(raw)
-        .map_err(|_| AngelaError::validation("invalid_json", "invalid JSON").with("bytes", raw.len()))?;
+    let payload: Value = serde_json::from_slice(raw).map_err(|_| {
+        AngelaError::validation("invalid_json", "invalid JSON").with("bytes", raw.len())
+    })?;
     let events = match payload.get("events") {
         Some(Value::Array(events)) => events.clone(),
         _ => Vec::new(),
@@ -156,10 +184,13 @@ pub fn parse_batch(raw: &[u8], max: usize) -> Result<Vec<Value>, AngelaError> {
         return Err(AngelaError::validation("empty_batch", "no events"));
     }
     if events.len() > max {
-        return Err(AngelaError::validation("batch_too_large", format!("too many events (max {max})"))
-            .with("received", events.len())
-            .with("max", max)
-            .with_status(413));
+        return Err(AngelaError::validation(
+            "batch_too_large",
+            format!("too many events (max {max})"),
+        )
+        .with("received", events.len())
+        .with("max", max)
+        .with_status(413));
     }
     Ok(events)
 }
@@ -232,21 +263,33 @@ mod tests {
         e["idempotency_key"] = json!("idem_9");
         e["amount"]["minor"] = json!("-150");
         let v = validate_event(&e, &Context::new()).unwrap();
-        assert_eq!((v.source.as_str(), v.anchor.as_str(), v.amount_minor), ("ledger.internal", "idem_9", -150));
+        assert_eq!(
+            (v.source.as_str(), v.anchor.as_str(), v.amount_minor),
+            ("ledger.internal", "idem_9", -150)
+        );
     }
 
     #[test]
     fn a_batch_is_bounded_and_an_oversized_one_is_a_terminal_413() {
         assert_eq!(parse_batch(b"{", 10).unwrap_err().code(), "invalid_json");
-        assert_eq!(parse_batch(br#"{"events":[]}"#, 10).unwrap_err().code(), "empty_batch");
+        assert_eq!(
+            parse_batch(br#"{"events":[]}"#, 10).unwrap_err().code(),
+            "empty_batch"
+        );
         let big = parse_batch(br#"{"events":[1,2,3]}"#, 2).unwrap_err();
-        assert_eq!((big.code(), big.status(), big.retryable()), ("batch_too_large", 413, false));
+        assert_eq!(
+            (big.code(), big.status(), big.retryable()),
+            ("batch_too_large", 413, false)
+        );
         assert_eq!(parse_batch(br#"{"events":[1]}"#, 2).unwrap().len(), 1);
     }
 
     #[test]
     fn releases_are_bounded_labels() {
-        assert_eq!(clean_release(Some(&json!(" v2.3.0 "))).as_deref(), Some("v2.3.0"));
+        assert_eq!(
+            clean_release(Some(&json!(" v2.3.0 "))).as_deref(),
+            Some("v2.3.0")
+        );
         assert_eq!(clean_release(Some(&json!("a\tb"))), None);
         assert_eq!(clean_release(Some(&json!(""))), None);
         assert_eq!(clean_release(Some(&json!(3))), None);

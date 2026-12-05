@@ -93,7 +93,9 @@ pub fn find_suspects(
             continue; // only recent deploys
         }
         let next_at = sorted.get(i + 1).map_or(now, |n| n.deployed_at);
-        let after_end = next_at.min(d_at + TimeDelta::days(t.max_window_days)).min(now);
+        let after_end = next_at
+            .min(d_at + TimeDelta::days(t.max_window_days))
+            .min(now);
         let after_len = after_end - d_at;
         if after_len <= TimeDelta::zero() {
             continue;
@@ -122,7 +124,9 @@ pub fn find_suspects(
             let mut by_currency: BTreeMap<String, i128> = BTreeMap::new();
             let mut order: Vec<String> = Vec::new();
             for inc in &after {
-                let Some(minor) = inc.amount_minor else { continue };
+                let Some(minor) = inc.amount_minor else {
+                    continue;
+                };
                 let cur = inc.currency.clone().unwrap_or_else(|| "unknown".into());
                 if !by_currency.contains_key(&cur) {
                     order.push(cur.clone());
@@ -150,7 +154,11 @@ pub fn find_suspects(
 
 /// The e-mail a newly detected suspect sends.
 pub fn suspect_mail(environment: &str, f: &SuspectFinding) -> (String, String) {
-    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let esc = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
     let dollars = if f.impact.is_empty() {
         "—".to_owned()
     } else {
@@ -242,7 +250,9 @@ mod tests {
 
     #[test]
     fn does_not_flag_a_stable_rate() {
-        assert!(find_suspects(&deploys(), &incidents(18, 20), &events(), now(), &DEFAULTS).is_empty());
+        assert!(
+            find_suspects(&deploys(), &incidents(18, 20), &events(), now(), &DEFAULTS).is_empty()
+        );
     }
 
     #[test]
@@ -260,7 +270,10 @@ mod tests {
 
     #[test]
     fn skips_when_only_the_after_window_meets_min_events() {
-        let mut evs: Vec<_> = [-1.5, -1.4, -1.3, -1.2, -1.1].into_iter().map(iso).collect();
+        let mut evs: Vec<_> = [-1.5, -1.4, -1.3, -1.2, -1.1]
+            .into_iter()
+            .map(iso)
+            .collect();
         evs.extend((0..22).map(|i| iso(0.1 + f64::from(i) * 0.1)));
         assert!(find_suspects(&deploys(), &incidents(0, 15), &evs, now(), &DEFAULTS).is_empty());
     }
@@ -269,7 +282,10 @@ mod tests {
     fn the_mail_names_the_jump_and_its_impact() {
         let found = find_suspects(&deploys(), &incidents(1, 20), &events(), now(), &DEFAULTS);
         let (subject, html) = suspect_mail("production", &found[0]);
-        assert_eq!(subject, "Suspect deploy — payment_missing_ledger (production)");
+        assert_eq!(
+            subject,
+            "Suspect deploy — payment_missing_ledger (production)"
+        );
         assert!(html.contains("payment missing ledger"), "{html}");
         assert!(html.contains("USD 200.00"), "{html}");
     }

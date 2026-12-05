@@ -8,7 +8,7 @@ edition = "2024"
 rust-version = "1.100"
 
 [workspace.dependencies]
-nest-rs = { path = "../../_nestrs_ref/NestRS/.claude/worktrees/angela/crates/nest-rs", features = ["http", "config", "database", "seaorm", "queue", "schedule", "seaorm-schedule", "sqs-queue", "sqs-listener", "storage", "health", "opentelemetry"] }
+nest-rs = { git = "https://github.com/HatemSaadallah/NestRS", branch = "integration/angela", features = ["http", "config", "database", "seaorm", "queue", "schedule", "seaorm-schedule", "sqs-queue", "sqs-listener", "storage", "health", "opentelemetry"] }
 
 tokio = { version = "1.54", features = ["full"] }
 tracing = "0.1"
@@ -48,3 +48,8 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# Full debug info for the whole NestRS stack overflows MSVC's PDB limit
+# (LNK1318) and costs gigabytes; line tables keep backtraces readable.
+[profile.dev]
+debug = "line-tables-only"

@@ -244,7 +244,11 @@ fn duplicate(ws: &str, rows: &[&Ledger]) -> NewIncident {
     )
 }
 
-fn subscription_missed(ws: &str, sub: &Subscription, period_end: &DateTime<FixedOffset>) -> NewIncident {
+fn subscription_missed(
+    ws: &str,
+    sub: &Subscription,
+    period_end: &DateTime<FixedOffset>,
+) -> NewIncident {
     let end = iso(period_end);
     NewIncident {
         kind: IncidentType::MissingSubscriptionCharge,
@@ -402,7 +406,8 @@ pub fn reconcile(events: &[Event], ledgers: &[Ledger], opts: &EngineOptions<'_>)
                     .is_none_or(|start| e.occurred_at >= start)
         });
         if !charged {
-            out.incidents.push(subscription_missed(ws, sub, &period_end));
+            out.incidents
+                .push(subscription_missed(ws, sub, &period_end));
         }
     }
 
@@ -543,9 +548,18 @@ mod tests {
         let by = |k: IncidentType| r.incidents.iter().find(|i| i.kind == k).expect("fired");
         assert_eq!(r.incidents.len(), 4, "{:?}", kinds(&r));
         assert_eq!(by(IncidentType::DuplicateLedger).evidence["count"], 2);
-        assert_eq!(by(IncidentType::AmountMismatch).evidence["delta_minor"], 1000);
-        assert_eq!(by(IncidentType::CurrencyMismatch).severity, IncidentSeverity::Critical);
-        assert_eq!(by(IncidentType::PaymentMissingLedger).subject_external_id, "ch_old");
+        assert_eq!(
+            by(IncidentType::AmountMismatch).evidence["delta_minor"],
+            1000
+        );
+        assert_eq!(
+            by(IncidentType::CurrencyMismatch).severity,
+            IncidentSeverity::Critical
+        );
+        assert_eq!(
+            by(IncidentType::PaymentMissingLedger).subject_external_id,
+            "ch_old"
+        );
         assert_eq!(r.clean_event_ids, [id("e1"), id("e2")]);
         assert!(!r.incident_event_ids.contains(&id("e6")));
         assert!(!r.clean_event_ids.contains(&id("e6")));
@@ -562,7 +576,11 @@ mod tests {
         a.status = Status::Pending;
         let mut b = ev("e2", "ch_failed", 1000);
         b.status = Status::Failed;
-        assert!(run(&[a, b], &[lg("l1", "ch_other", 1000)]).incidents.is_empty());
+        assert!(
+            run(&[a, b], &[lg("l1", "ch_other", 1000)])
+                .incidents
+                .is_empty()
+        );
     }
 
     #[test]
@@ -571,7 +589,10 @@ mod tests {
         let ledgers = [lg("l3", "ch_amt", 9000)];
         let (a, b) = (run(&events, &ledgers), run(&events, &ledgers));
         assert_eq!(a.incidents[0].dedupe_key, b.incidents[0].dedupe_key);
-        assert_eq!(a.incidents[0].dedupe_key, format!("amt:{WS}:payment:ch_amt"));
+        assert_eq!(
+            a.incidents[0].dedupe_key,
+            format!("amt:{WS}:payment:ch_amt")
+        );
     }
 
     fn dispute(status: Status) -> Event {
@@ -631,7 +652,12 @@ mod tests {
         let mut charge = ev("e1", "ch_1", 1000);
         charge.subscription_id = Some("sub_1".into());
         charge.occurred_at = t("2026-07-09T00:00:00Z");
-        let r = run_with(&[charge.clone()], &[], AmountPolicy::default(), &[sub("sub_1")]);
+        let r = run_with(
+            &[charge.clone()],
+            &[],
+            AmountPolicy::default(),
+            &[sub("sub_1")],
+        );
         assert!(r.incidents.is_empty());
         charge.occurred_at = t("2026-05-01T00:00:00Z");
         let r = run_with(&[charge], &[], AmountPolicy::default(), &[sub("sub_1")]);
@@ -652,7 +678,11 @@ mod tests {
     fn a_period_that_only_just_ended_is_inside_the_grace_window() {
         let mut s = sub("sub_1");
         s.current_period_end = Some(t("2026-07-12T08:00:00Z"));
-        assert!(run_with(&[], &[], AmountPolicy::default(), &[s]).incidents.is_empty());
+        assert!(
+            run_with(&[], &[], AmountPolicy::default(), &[s])
+                .incidents
+                .is_empty()
+        );
     }
 
     #[test]
@@ -674,12 +704,19 @@ mod tests {
     #[test]
     fn tolerance_policy_clears_rounding_within_epsilon_only() {
         let events = [ev("e1", "ch_1", 10_000)];
-        let within = AmountPolicy { tolerance_min_minor: 2, ..AmountPolicy::default() };
+        let within = AmountPolicy {
+            tolerance_min_minor: 2,
+            ..AmountPolicy::default()
+        };
         let r = run_with(&events, &[lg("l1", "ch_1", 9999)], within, &[]);
         assert!(r.incidents.is_empty());
         assert_eq!(r.clean_event_ids, [id("e1")]);
 
-        let beyond = AmountPolicy { tolerance_bps: 5.0, tolerance_min_minor: 2, fee_net: false };
+        let beyond = AmountPolicy {
+            tolerance_bps: 5.0,
+            tolerance_min_minor: 2,
+            fee_net: false,
+        };
         let r = run_with(&events, &[lg("l1", "ch_1", 9000)], beyond, &[]);
         assert_eq!(kinds(&r), [IncidentType::AmountMismatch]);
         assert_eq!(r.incidents[0].evidence["delta_minor"], 1000);
@@ -689,7 +726,10 @@ mod tests {
     fn fee_net_policy_accepts_a_ledger_booked_net_of_fee_only() {
         let mut charged = ev("e1", "ch_1", 10_000);
         charged.fee_minor = Some(320);
-        let net = AmountPolicy { fee_net: true, ..AmountPolicy::default() };
+        let net = AmountPolicy {
+            fee_net: true,
+            ..AmountPolicy::default()
+        };
         let r = run_with(&[charged.clone()], &[lg("l1", "ch_1", 9680)], net, &[]);
         assert!(r.incidents.is_empty());
         assert_eq!(r.clean_event_ids, [id("e1")]);

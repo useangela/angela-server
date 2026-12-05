@@ -64,8 +64,14 @@ mod tests {
 
     #[test]
     fn dedupe_keys_normalize_the_reference_only() {
-        assert_eq!(dedupe_key::payment_missing_ledger("ws", "  CH_1 "), "ml:ws:payment:ch_1");
-        assert_eq!(dedupe_key::duplicate_ledger("ws", "refund", "Re_9"), "dup:ws:refund:re_9");
+        assert_eq!(
+            dedupe_key::payment_missing_ledger("ws", "  CH_1 "),
+            "ml:ws:payment:ch_1"
+        );
+        assert_eq!(
+            dedupe_key::duplicate_ledger("ws", "refund", "Re_9"),
+            "dup:ws:refund:re_9"
+        );
         assert_eq!(
             dedupe_key::missing_subscription_charge("ws", "SUB_1", "2026-01-01T00:00:00.000Z"),
             "sub:ws:sub_1:2026-01-01T00:00:00.000Z"

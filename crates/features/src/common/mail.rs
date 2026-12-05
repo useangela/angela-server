@@ -59,7 +59,10 @@ impl Mailer {
         let mut body = json!({ "from": self.config.report_from, "to": [to], "subject": subject, "html": html });
         if let (Some(a), Some(map)) = (attachment, body.as_object_mut()) {
             let content = base64::engine::general_purpose::STANDARD.encode(a.content);
-            map.insert("attachments".into(), json!([{ "filename": a.filename, "content": content }]));
+            map.insert(
+                "attachments".into(),
+                json!([{ "filename": a.filename, "content": content }]),
+            );
         }
         let res = self
             .http

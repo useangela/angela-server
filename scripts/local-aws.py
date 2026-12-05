@@ -18,13 +18,25 @@ sqs = boto3.client("sqs", **KW)
 s3 = boto3.client("s3", **KW)
 
 
+def ensure_queue(name, attributes):
+    """Create the queue, or bring an existing one's attributes in line: SQS
+    refuses a create whose attributes differ from the live queue's."""
+    try:
+        return sqs.create_queue(QueueName=name, Attributes=attributes)["QueueUrl"]
+    except sqs.exceptions.QueueNameExists:
+        url = sqs.get_queue_url(QueueName=name)["QueueUrl"]
+        if attributes:
+            sqs.set_queue_attributes(QueueUrl=url, Attributes=attributes)
+        return url
+
+
 def queue_with_dlq(name, visibility):
-    dlq = sqs.create_queue(QueueName=f"{name}-dlq")["QueueUrl"]
+    dlq = ensure_queue(f"{name}-dlq", {})
     dlq_arn = sqs.get_queue_attributes(QueueUrl=dlq, AttributeNames=["QueueArn"])["Attributes"]["QueueArn"]
-    url = sqs.create_queue(QueueName=name, Attributes={
+    url = ensure_queue(name, {
         "VisibilityTimeout": str(visibility),
         "RedrivePolicy": json.dumps({"deadLetterTargetArn": dlq_arn, "maxReceiveCount": "5"}),
-    })["QueueUrl"]
+    })
     arn = sqs.get_queue_attributes(QueueUrl=url, AttributeNames=["QueueArn"])["Attributes"]["QueueArn"]
     print(f"queue {name} (+ {name}-dlq)")
     return arn
@@ -44,4 +56,4 @@ s3.put_bucket_notification_configuration(Bucket=BUCKET, NotificationConfiguratio
         "Filter": {"Key": {"FilterRules": [{"Name": "suffix", "Value": ".csv"}]}},
     }],
 })
-print(f"bucket {BUCKET} → ledger-uploads on ObjectCreated(*.csv)")
+print(f"bucket {BUCKET} -> ledger-uploads on ObjectCreated(*.csv)")

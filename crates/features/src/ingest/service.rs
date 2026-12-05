@@ -87,7 +87,11 @@ fn timestamp(
         Some(Value::String(s)) => parse_timestamp(s)
             .map(Some)
             .ok_or_else(|| AngelaError::invalid_timestamp(column, s, context)),
-        Some(other) => Err(AngelaError::invalid_timestamp(column, &other.to_string(), context)),
+        Some(other) => Err(AngelaError::invalid_timestamp(
+            column,
+            &other.to_string(),
+            context,
+        )),
     }
 }
 
@@ -121,12 +125,22 @@ impl IngestService {
             .await
             .map_err(repo(ctx! { "table" => "api_keys" }))?;
         let revoked = || {
-            let which = if expect == KeyKind::Publishable { "publishable " } else { "" };
-            AngelaError::auth("invalid_api_key", format!("invalid or revoked {which}API key"))
+            let which = if expect == KeyKind::Publishable {
+                "publishable "
+            } else {
+                ""
+            };
+            AngelaError::auth(
+                "invalid_api_key",
+                format!("invalid or revoked {which}API key"),
+            )
         };
         let row = row.filter(|r| r.status == "active").ok_or_else(revoked)?;
         if expect == KeyKind::Publishable && row.kind != "publishable" {
-            return Err(AngelaError::auth("wrong_key_kind", "invalid or revoked publishable key"));
+            return Err(AngelaError::auth(
+                "wrong_key_kind",
+                "invalid or revoked publishable key",
+            ));
         }
         let principal = Principal {
             workspace_id: row.workspace_id,
@@ -222,15 +236,26 @@ impl IngestService {
 
     /// `POST /v1/client-events`: browser breadcrumbs under a publishable key,
     /// joined to backend records by `trace_id`.
-    pub async fn client_events(&self, authorization: Option<&str>, raw: &[u8], request_id: &str) -> Reply {
+    pub async fn client_events(
+        &self,
+        authorization: Option<&str>,
+        raw: &[u8],
+        request_id: &str,
+    ) -> Reply {
         match self.write_client_events(authorization, raw).await {
             Ok(accepted) => Reply::ok(200, json!({ "accepted": accepted })),
             Err(e) => Reply::failure(&e, request_id),
         }
     }
 
-    async fn write_client_events(&self, authorization: Option<&str>, raw: &[u8]) -> Result<usize, AngelaError> {
-        let principal = self.authenticate(authorization, KeyKind::Publishable).await?;
+    async fn write_client_events(
+        &self,
+        authorization: Option<&str>,
+        raw: &[u8],
+    ) -> Result<usize, AngelaError> {
+        let principal = self
+            .authenticate(authorization, KeyKind::Publishable)
+            .await?;
         let events = parse_batch(raw, MAX_CLIENT_EVENTS)?;
         let ws = principal.workspace_id;
         let context = ctx! { "workspace_id" => ws.to_string(), "table" => "client_events" };
@@ -249,14 +274,22 @@ impl IngestService {
                 .or_else(|| principal.environment.clone())
                 .unwrap_or_else(|| "production".to_owned());
             seen_envs.insert(environment.clone());
-            let occurred_at = timestamp(ev.get("occurred_at"), "occurred_at", &context)?.unwrap_or_else(now);
+            let occurred_at =
+                timestamp(ev.get("occurred_at"), "occurred_at", &context)?.unwrap_or_else(now);
             rows.push(client_event::ActiveModel {
                 workspace_id: Set(ws),
                 environment: Set(environment),
                 trace_id: Set(trace_id),
                 name: Set(name),
-                reference: Set(ev.get("reference").filter(|v| !v.is_null()).map(|v| text(Some(v)).unwrap_or_else(|| v.to_string()))),
-                data: Set(ev.get("data").filter(|v| !v.is_null()).cloned().unwrap_or_else(|| json!({}))),
+                reference: Set(ev
+                    .get("reference")
+                    .filter(|v| !v.is_null())
+                    .map(|v| text(Some(v)).unwrap_or_else(|| v.to_string()))),
+                data: Set(ev
+                    .get("data")
+                    .filter(|v| !v.is_null())
+                    .cloned()
+                    .unwrap_or_else(|| json!({}))),
                 occurred_at: Set(occurred_at),
                 ..Default::default()
             });
@@ -265,15 +298,19 @@ impl IngestService {
             tracing::warn!(target: crate::TARGET, code = "invalid_breadcrumb", skipped, "dropped malformed breadcrumbs");
         }
         if rows.is_empty() {
-            return Err(AngelaError::validation("invalid_breadcrumb", "no valid breadcrumbs")
-                .with("workspace_id", ws.to_string())
-                .with("received", events.len()));
+            return Err(
+                AngelaError::validation("invalid_breadcrumb", "no valid breadcrumbs")
+                    .with("workspace_id", ws.to_string())
+                    .with("received", events.len()),
+            );
         }
         let accepted = rows.len();
         // One statement for the batch, as the TS insert was: all or nothing.
         atomic(async {
             for row in rows {
-                Repo::<client_event::Entity>::insert_unscoped(row).await.map_err(repo(context.clone()))?;
+                Repo::<client_event::Entity>::insert_unscoped(row)
+                    .await
+                    .map_err(repo(context.clone()))?;
             }
             Ok::<_, AngelaError>(())
         })
@@ -292,16 +329,26 @@ impl IngestService {
         }
     }
 
-    async fn record_deploy(&self, authorization: Option<&str>, raw: &[u8]) -> Result<Uuid, AngelaError> {
+    async fn record_deploy(
+        &self,
+        authorization: Option<&str>,
+        raw: &[u8],
+    ) -> Result<Uuid, AngelaError> {
         let principal = self.authenticate(authorization, KeyKind::Secret).await?;
-        let payload: Value = serde_json::from_slice(raw)
-            .map_err(|_| AngelaError::validation("invalid_json", "invalid JSON").with("bytes", raw.len()))?;
-        let release = clean_release(payload.get("release"))
-            .ok_or_else(|| AngelaError::validation("invalid_release", "a non-empty release label is required"))?;
+        let payload: Value = serde_json::from_slice(raw).map_err(|_| {
+            AngelaError::validation("invalid_json", "invalid JSON").with("bytes", raw.len())
+        })?;
+        let release = clean_release(payload.get("release")).ok_or_else(|| {
+            AngelaError::validation("invalid_release", "a non-empty release label is required")
+        })?;
         let environment = clean_environment(payload.get("environment"))
             .or_else(|| principal.environment.clone())
             .unwrap_or_else(|| "production".to_owned());
-        let source = if payload.get("source").and_then(Value::as_str) == Some("sdk") { "sdk" } else { "api" };
+        let source = if payload.get("source").and_then(Value::as_str) == Some("sdk") {
+            "sdk"
+        } else {
+            "api"
+        };
         // An unparseable deployed_at falls back to now, as before.
         let deployed_at = payload
             .get("deployed_at")
@@ -317,7 +364,9 @@ impl IngestService {
             ..Default::default()
         })
         .await
-        .map_err(repo(ctx! { "workspace_id" => principal.workspace_id.to_string(), "table" => "deploys" }))?;
+        .map_err(repo(
+            ctx! { "workspace_id" => principal.workspace_id.to_string(), "table" => "deploys" },
+        ))?;
         tracing::info!(target: crate::TARGET, environment, release, source, "deploy recorded");
         Ok(row.id)
     }
@@ -328,7 +377,10 @@ impl IngestService {
 async fn touch_last_used(key_id: Uuid) {
     let stamped = atomic(async {
         Repo::<api_key::Entity>::update_many(
-            api_key::ActiveModel { last_used_at: Set(Some(now())), ..Default::default() },
+            api_key::ActiveModel {
+                last_used_at: Set(Some(now())),
+                ..Default::default()
+            },
             Condition::all().add(api_key::Column::Id.eq(key_id)),
         )
         .await
@@ -353,7 +405,10 @@ async fn register_environments(workspace_id: Uuid, envs: &BTreeSet<String>) {
                     name: Set(slug.clone()),
                     ..Default::default()
                 },
-                [workspace_environment::Column::WorkspaceId, workspace_environment::Column::Slug],
+                [
+                    workspace_environment::Column::WorkspaceId,
+                    workspace_environment::Column::Slug,
+                ],
             )
             .await
             .map_err(|e| AngelaError::from_repo(&e, &Context::new()))
@@ -393,7 +448,11 @@ async fn ingest_one(workspace_id: Uuid, environment: &str, e: &Value) -> Result<
     };
     let raw_id = match Repo::<raw_event::Entity>::insert_unscoped_or_existing(
         marker,
-        [raw_event::Column::WorkspaceId, raw_event::Column::Source, raw_event::Column::StripeEventId],
+        [
+            raw_event::Column::WorkspaceId,
+            raw_event::Column::Source,
+            raw_event::Column::StripeEventId,
+        ],
     )
     .await
     .map_err(repo(with(&context, "table", "raw_events")))?
@@ -402,10 +461,21 @@ async fn ingest_one(workspace_id: Uuid, environment: &str, e: &Value) -> Result<
         Insertion::Existing(_) => return Ok(true),
     };
 
-    let occurred_at = timestamp(v.occurred_at.as_ref().map(|s| Value::String(s.clone())).as_ref(), "occurred_at", &context)?
-        .unwrap_or_else(now);
+    let occurred_at = timestamp(
+        v.occurred_at
+            .as_ref()
+            .map(|s| Value::String(s.clone()))
+            .as_ref(),
+        "occurred_at",
+        &context,
+    )?
+    .unwrap_or_else(now);
     let trace_id = text(e.get("trace_id"));
-    let external = || text(e.get("external_id")).or_else(|| text(e.get("reference"))).unwrap_or_else(|| "undefined".into());
+    let external = || {
+        text(e.get("external_id"))
+            .or_else(|| text(e.get("reference")))
+            .unwrap_or_else(|| "undefined".into())
+    };
 
     match (v.side, v.event_type.as_str()) {
         // Not money movement: the container a charge is expected to arrive in.
@@ -422,8 +492,16 @@ async fn ingest_one(workspace_id: Uuid, environment: &str, e: &Value) -> Result<
                     interval: Set(text(e.get("interval"))),
                     amount_minor: Set(v.amount_minor),
                     currency: Set(v.currency.clone()),
-                    current_period_start: Set(timestamp(e.get("current_period_start"), "current_period_start", &context)?),
-                    current_period_end: Set(timestamp(e.get("current_period_end"), "current_period_end", &context)?),
+                    current_period_start: Set(timestamp(
+                        e.get("current_period_start"),
+                        "current_period_start",
+                        &context,
+                    )?),
+                    current_period_end: Set(timestamp(
+                        e.get("current_period_end"),
+                        "current_period_end",
+                        &context,
+                    )?),
                     trace_id: Set(trace_id),
                     occurred_at: Set(occurred_at),
                     raw_event_id: Set(Some(raw_id)),
@@ -458,7 +536,12 @@ async fn ingest_one(workspace_id: Uuid, environment: &str, e: &Value) -> Result<
                     raw_event_id: Set(Some(raw_id)),
                     ..Default::default()
                 },
-                [payout::Column::WorkspaceId, payout::Column::Source, payout::Column::ExternalId, payout::Column::Environment],
+                [
+                    payout::Column::WorkspaceId,
+                    payout::Column::Source,
+                    payout::Column::ExternalId,
+                    payout::Column::Environment,
+                ],
             )
             .await
             .map_err(repo(context))?;
@@ -467,12 +550,21 @@ async fn ingest_one(workspace_id: Uuid, environment: &str, e: &Value) -> Result<
             let status_text = text(e.get("status")).unwrap_or_else(|| "succeeded".into());
             // The context names the rejected value: an unknown status is what
             // made the dispute outage unreadable.
-            let context = with(&with(&context, "table", "financial_events"), "status", &status_text);
+            let context = with(
+                &with(&context, "table", "financial_events"),
+                "status",
+                &status_text,
+            );
             let event_type = FinancialEventType::parse(kind)
                 .ok_or_else(|| AngelaError::invalid_enum("financial_event_type", kind, &context))?;
-            let status = FinancialEventStatus::parse(&status_text)
-                .ok_or_else(|| AngelaError::invalid_enum("financial_event_status", &status_text, &context))?;
-            let fee_minor = match e.get("fee").and_then(|f| f.get("minor")).filter(|m| !m.is_null()) {
+            let status = FinancialEventStatus::parse(&status_text).ok_or_else(|| {
+                AngelaError::invalid_enum("financial_event_status", &status_text, &context)
+            })?;
+            let fee_minor = match e
+                .get("fee")
+                .and_then(|f| f.get("minor"))
+                .filter(|m| !m.is_null())
+            {
                 None => None,
                 Some(m) => Some(minor_units(m, "fee_minor", &context)?),
             };
@@ -546,9 +638,12 @@ fn minor_units(v: &Value, column: &'static str, context: &Context) -> Result<i64
         _ => None,
     };
     parsed.ok_or_else(|| {
-        AngelaError::data_rejected("invalid_field_value", format!("invalid input syntax for type bigint: \"{v}\""))
-            .with_context(context)
-            .with("pg_code", "22P02")
-            .with("pg_column", column)
+        AngelaError::data_rejected(
+            "invalid_field_value",
+            format!("invalid input syntax for type bigint: \"{v}\""),
+        )
+        .with_context(context)
+        .with("pg_code", "22P02")
+        .with("pg_column", column)
     })
 }

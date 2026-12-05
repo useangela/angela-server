@@ -199,7 +199,8 @@ impl AngelaError {
                 Self::data_rejected("unique_violation", said.clone()).with("pg_code", d.sqlstate())
             }
             RepoError::ForeignKeyViolation(d) => {
-                Self::data_rejected("foreign_key_violation", said.clone()).with("pg_code", d.sqlstate())
+                Self::data_rejected("foreign_key_violation", said.clone())
+                    .with("pg_code", d.sqlstate())
             }
             RepoError::Rejected(d) => {
                 let code = match d.sqlstate() {
@@ -229,12 +230,17 @@ impl AngelaError {
     /// dispute-status outage. Terminal; the enum and the value are in the
     /// context. Checked before the write, so the database never sees it.
     pub fn invalid_enum(pg_enum: &'static str, value: &str, context: &Context) -> Self {
-        Self::data_rejected("invalid_enum_value", format!("database rejected value for enum {pg_enum}"))
-            .with_context(context)
-            .with("pg_code", "22P02")
-            .with("pg_enum", pg_enum)
-            .with("rejected_value", value)
-            .caused_by(format!("invalid input value for enum {pg_enum}: \"{value}\""))
+        Self::data_rejected(
+            "invalid_enum_value",
+            format!("database rejected value for enum {pg_enum}"),
+        )
+        .with_context(context)
+        .with("pg_code", "22P02")
+        .with("pg_enum", pg_enum)
+        .with("rejected_value", value)
+        .caused_by(format!(
+            "invalid input value for enum {pg_enum}: \"{value}\""
+        ))
     }
 
     /// A timestamp Postgres would refuse (22007), refused before the write.
@@ -254,7 +260,9 @@ impl AngelaError {
             Some(known) => known.clone(),
             None => match err.downcast_ref::<RepoError>() {
                 Some(repo) => Self::from_repo(repo, &Context::new()),
-                None => Self::internal("internal_error", nest_rs::core::error_message(err.as_ref())),
+                None => {
+                    Self::internal("internal_error", nest_rs::core::error_message(err.as_ref()))
+                }
             },
         }
     }
@@ -402,4 +410,3 @@ mod tests {
         assert_eq!(e.context()["event_id"], "evt_9");
     }
 }
-

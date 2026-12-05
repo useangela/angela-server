@@ -65,9 +65,12 @@ impl NormalizeService {
             // Written before the message was sent, so its absence is ours.
             // Retryable: the dead-letter queue bounds the loop.
             .ok_or_else(|| {
-                AngelaError::internal("invariant_violation", format!("raw_events {} not found", msg.raw_event_id))
-                    .with_context(&context)
-                    .with("table", "raw_events")
+                AngelaError::internal(
+                    "invariant_violation",
+                    format!("raw_events {} not found", msg.raw_event_id),
+                )
+                .with_context(&context)
+                .with("table", "raw_events")
             })?;
         let Some(row) = stripe::normalize_stripe_event(&raw.payload) else {
             // Irrelevant or unmappable type: permanent, acknowledged.

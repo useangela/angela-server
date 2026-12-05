@@ -8,26 +8,19 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "pnpm -r build",
+    "dev": "pnpm --filter @angela/web dev",
     "typecheck": "pnpm -r typecheck",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "db:reset": "supabase db reset",
     "db:start": "supabase start",
-    "local:up": "docker compose up",
+    "db:reset": "supabase db reset",
+    "local:up": "docker compose up --build",
     "local:down": "docker compose down",
     "deploy": "sst deploy --stage prod",
     "deploy:dev": "sst dev",
     "remove": "sst remove --stage prod"
   },
   "devDependencies": {
-    "@angela/shared": "workspace:*",
-    "@types/aws-lambda": "^8.10.145",
     "@types/node": "^20.14.0",
-    "esbuild": "^0.24.0",
     "sst": "^4.17.1",
-    "tsx": "^4.19.2",
-    "typescript": "^5.6.3",
-    "vitest": "^2.1.8"
+    "typescript": "^5.6.3"
   }
 }

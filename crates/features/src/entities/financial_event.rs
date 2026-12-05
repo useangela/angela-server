@@ -1,7 +1,7 @@
 //! `financial_events`.
 
-use sea_orm::entity::prelude::*;
 use super::enums::{FinancialEventStatus, FinancialEventType};
+use sea_orm::entity::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "financial_events")]

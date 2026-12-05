@@ -20,7 +20,11 @@ impl Side {
     }
 
     pub fn parse(s: &str) -> Self {
-        if s == "ledger" { Self::Ledger } else { Self::Processor }
+        if s == "ledger" {
+            Self::Ledger
+        } else {
+            Self::Processor
+        }
     }
 }
 
@@ -123,7 +127,11 @@ pub fn assess_sources(
                 last_event_at: last,
                 typical_gap_seconds: gap,
                 event_count,
-                status: if silent { Status::Silent } else { Status::Healthy },
+                status: if silent {
+                    Status::Silent
+                } else {
+                    Status::Healthy
+                },
             }
         })
         .collect()
@@ -283,6 +291,9 @@ mod tests {
         let a = &assess_sources(&[input], now(), &DEFAULTS)[0];
         let (subject, html) = transition_mail("production", a, now());
         assert_eq!(subject, "🔕 Source silent: stripe (production)");
-        assert!(html.contains("last event 8h ago, normally ~every 15m"), "{html}");
+        assert!(
+            html.contains("last event 8h ago, normally ~every 15m"),
+            "{html}"
+        );
     }
 }

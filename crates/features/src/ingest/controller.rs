@@ -6,7 +6,9 @@
 use std::sync::Arc;
 
 use nest_rs::core::input;
-use nest_rs::http::{Header, HeaderName, HeaderValue, RawBody, Response, StatusCode, controller, routes};
+use nest_rs::http::{
+    Header, HeaderName, HeaderValue, RawBody, Response, StatusCode, controller, routes,
+};
 
 use super::service::{IngestService, Reply};
 use crate::common::request_id::{HEADER, request_id_from};
@@ -48,16 +50,30 @@ impl IngestController {
     async fn events(&self, headers: Header<IngestHeaders>, RawBody(body): RawBody) -> Response {
         let h = headers.into_inner();
         let id = request_id_from(h.request_id.as_deref());
-        respond(self.svc.ingest(h.authorization.as_deref(), &body, &id).await, &id)
+        respond(
+            self.svc
+                .ingest(h.authorization.as_deref(), &body, &id)
+                .await,
+            &id,
+        )
     }
 
     /// Browser breadcrumbs under a publishable key.
     #[post("/client-events")]
     #[public]
-    async fn client_events(&self, headers: Header<IngestHeaders>, RawBody(body): RawBody) -> Response {
+    async fn client_events(
+        &self,
+        headers: Header<IngestHeaders>,
+        RawBody(body): RawBody,
+    ) -> Response {
         let h = headers.into_inner();
         let id = request_id_from(h.request_id.as_deref());
-        respond(self.svc.client_events(h.authorization.as_deref(), &body, &id).await, &id)
+        respond(
+            self.svc
+                .client_events(h.authorization.as_deref(), &body, &id)
+                .await,
+            &id,
+        )
     }
 
     /// A deploy marker under a secret key.
@@ -66,6 +82,11 @@ impl IngestController {
     async fn deploys(&self, headers: Header<IngestHeaders>, RawBody(body): RawBody) -> Response {
         let h = headers.into_inner();
         let id = request_id_from(h.request_id.as_deref());
-        respond(self.svc.deploy(h.authorization.as_deref(), &body, &id).await, &id)
+        respond(
+            self.svc
+                .deploy(h.authorization.as_deref(), &body, &id)
+                .await,
+            &id,
+        )
     }
 }

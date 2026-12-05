@@ -1,121 +1,128 @@
 # angela-server
 
 Incident-response platform for financial systems. Detects mismatches between
-Stripe events and an internal ledger CSV, and raises **incidents** with evidence.
+Stripe events and an internal ledger, and raises **incidents** with evidence.
 
-Solo-founder MVP: Supabase (Postgres/Storage) + AWS-shaped serverless handlers,
-TypeScript everywhere, deterministic batch reconciliation. No auth in v1 (single
-hardcoded workspace).
+The backend is Rust on [NestRS](https://nestrs.dev): two binaries built from one
+`Dockerfile`, Postgres on Supabase, SQS and S3 on AWS. The dashboard
+(`apps/web`) is Next.js. Deploying is in [DEPLOY.md](./DEPLOY.md).
 
 ## Architecture
 
 ```
-Stripe ─▶ API Gateway ─▶ webhook-ingest ─▶ raw_events (Postgres)
-                                          └▶ SQS normalize-queue ─▶ normalize-event ─▶ financial_events
-EventBridge (hourly) ─▶ reconcile ─▶ incidents + reconciliation_runs ─▶ (Slack)
-Supabase Storage CSV ─▶ ledger-import ─▶ ledger_entries
+SDKs ──────▶ api  /v1/events, /v1/client-events, /v1/deploys ─▶ financial_events, ledger_entries, …
+Stripe ────▶ api  /webhooks/stripe ─▶ raw_events ─┐ (same transaction: outbox)
+                                                   └▶ SQS normalize ─▶ worker ─▶ financial_events
+S3 *.csv ──▶ SQS ledger-uploads ─▶ worker ─▶ ledger_entries (+ ledger_imports, deduped by ETag)
+cron hourly ─▶ worker reconcile ─▶ incidents + reconciliation_runs ─▶ Slack, email
+cron 08:00 ─▶ worker daily report ─▶ PDF by email (Resend)
 ```
 
-**Local dev uses "free shims"** — the handler code is identical to what deploys
-to AWS; only the local trigger differs:
+| Binary | Runs |
+| --- | --- |
+| `api` (`apps/api`) | the HTTP edge: SDK ingest with API keys, Stripe webhooks (signature checked), `/health/*` |
+| `worker` (`apps/worker`) | the `normalize` queue, the `ledger-uploads` listener, the reconcile and report crons, `/health/*` |
 
-| Service          | Prod trigger            | Local shim (`src/local.ts`)     |
-| ---------------- | ----------------------- | ------------------------------- |
-| `webhook-ingest` | API Gateway (HTTP API)  | node:http server (`:3000`)      |
-| `normalize-event`| SQS event source mapping| ElasticMQ long-poll loop        |
-| `reconcile`      | EventBridge cron        | `node-cron` (M4)                |
-| `ledger-import`  | Supabase Storage event  | HTTP / script trigger (M3)      |
-
-SQS is emulated by **ElasticMQ**; the queue is a plain AWS-SDK endpoint override,
-so swapping to real SQS (or Floci) later is a one-line env change.
+Each request, job and message is one unit of work: its writes commit together
+or not at all. A job pushed while handling a webhook goes through a transactional
+outbox, so a raw event is never stored without its normalize job. Crons run
+with `replicas = "one"`: each occurrence is claimed in Postgres, so any number
+of worker replicas fires it exactly once.
 
 ## Prerequisites
 
-- Node 20 (`nvm use`) · pnpm (`corepack enable`) · Docker
+- Rust (stable, see `Dockerfile`) and Docker
+- Node 20 + pnpm (`corepack enable`), for the dashboard and SST
 - [Supabase CLI](https://supabase.com/docs/guides/cli) · [Stripe CLI](https://stripe.com/docs/stripe-cli) (for webhook testing)
 
 ## Quick start
 
 ```bash
 pnpm install
-cp .env.example .env            # then fill SUPABASE_SERVICE_ROLE_KEY (see below)
+cp .env.example .env
 
-make db-start                   # supabase start  (Postgres/Storage/Studio)
-make db-reset                   # apply migrations + seed the workspace row
-#   -> copy the service_role key from `supabase status` into .env
-
-make up                         # ElasticMQ + node runners (docker compose --build)
-#   webhook-ingest on http://localhost:3000/webhooks/stripe
+make db-start                   # supabase start  (Postgres on :54322, Auth, Studio)
+make db-reset                   # migrations + seed the workspace row
+make up                         # AWS emulator (moto: SQS + S3) + api (:8080) + worker (:8081)
 
 # In another shell, drive an event end-to-end:
 make seed-webhook               # POST fixtures/stripe-charge-succeeded.json
-#   -> row appears in raw_events, then financial_events (via the queue)
+#   -> raw_events, then financial_events (through the normalize queue)
+make import-ledger              # CSV -> bucket -> S3 notification -> worker -> ledger_entries
+make reconcile-once             # one sweep -> incidents + reconciliation_runs
+make report-once                # daily report now (no Resend key: PDFs land in ./out)
 ```
 
-For fast iteration without rebuilding containers, run the runners on the host:
+To iterate without rebuilding images, keep the emulator in Docker and run the
+binaries with cargo:
 
 ```bash
-make db-start && make infra     # Supabase + just ElasticMQ
-make dev                        # webhook-ingest + normalize-event via tsx
+docker compose up -d aws aws-init
+make api                        # in one shell
+make worker                     # in another
 ```
 
 ### Testing a real Stripe signature
 
 ```bash
-stripe listen --forward-to localhost:3000/webhooks/stripe   # copy whsec_... into .env
-#   set WEBHOOK_SKIP_SIGNATURE=false, restart the runner
+stripe listen --forward-to localhost:8080/webhooks/stripe   # copy whsec_... into .env
+#   set ANGELA_APP__STRIPE_WEBHOOK_SECRET and ANGELA_APP__WEBHOOK_SKIP_SIGNATURE=false
 stripe trigger charge.succeeded
 ```
+
+### Dev scripts (dashboard env: `apps/web/.env.local`)
+
+```bash
+pnpm --filter @angela/web gen-key <workspace_id> [test|live] [--publishable]
+pnpm --filter @angela/web seed-demo          # demo merchants; `make seed-users` adds the reconcile pass
+pnpm --filter @angela/web upload-ledger [file.csv] [environment] [workspace_id]
+```
+
+The worker image also takes one-shot commands:
+`worker reconcile-once [workspace [environment [trigger-key]]]` and
+`worker report-once [workspace]`.
 
 ## Project layout
 
 ```
-packages/shared/     @angela/shared — types, env (zod), Supabase + SQS clients, dedupe keys
-services/
-  webhook-ingest/    verify sig -> raw_events -> enqueue        [implemented]
-  normalize-event/   SQS -> financial_events                    [implemented]
-  ledger-import/     CSV -> ledger_entries                      [implemented]
-  reconcile/         batch matching -> incidents                [implemented]
-apps/web/            Next.js dashboard                           [M6]
+apps/api/            the api binary (module wiring only)
+apps/worker/         the worker binary (+ one-shot commands)
+apps/web/            Next.js dashboard (+ dev scripts)
+crates/features/     everything else, one module per feature:
+  common/            config, errors (the SDK's error contract), request ids, environments
+  entities/          SeaORM entities for the Supabase schema
+  ingest/            /v1 ingest: API keys, validation, writes
+  webhook/           Stripe signature + raw_events + normalize job
+  normalize/         the normalize queue: raw event -> financial_events
+  ledger/            CSV parser + S3-notification import
+  reconcile/         the engine (pure), suspect deploys, source health, the sweep
+  report/            the daily report: data, PDF, delivery
 supabase/migrations/ schema (source of truth)
-elasticmq/           local SQS config
 fixtures/            sample Stripe event + ledger CSV
+scripts/local-aws.py queues, bucket and notification for the local emulator
 ```
 
 ## Reconciliation rules
 
-Deterministic batch (`reconcile`), exact match on `(type, reference)`:
+Deterministic batch (`crates/features/src/reconcile/engine.rs`), matched on `(type, reference)`:
 
-1. `payment_missing_ledger` — Stripe payment, no ledger entry
-2. `duplicate_ledger` — same reference recorded ≥2× in the ledger
-3. `missing_refund` — Stripe refund, no ledger refund
-4. `amount_mismatch` — matched pair, amounts differ
-5. `currency_mismatch` — matched pair, currencies differ
+1. `payment_missing_ledger`: Stripe payment, no ledger entry
+2. `duplicate_ledger`: same reference recorded ≥2× in the ledger
+3. `missing_refund`: Stripe refund, no ledger refund
+4. `amount_mismatch`: matched pair, amounts differ (tolerance and fee-net optional)
+5. `currency_mismatch`: matched pair, currencies differ
+6. `missing_dispute`: a lost dispute the ledger never booked
+7. `missing_subscription_charge`: a billing period ended with no charge
 
-"Missing" rules apply three timing guards so a Stripe event that arrives before
-its ledger import isn't falsely flagged: empty-ledger, a grace period
-(`RECONCILE_GRACE_PERIOD_HOURS`), and a coverage watermark. Incidents dedupe on a
-stable per-problem key (upsert), so repeated hourly runs never duplicate; fixed
-problems auto-resolve.
-
-```bash
-make import-ledger      # upload fixtures/ledger-sample.csv -> ledger_entries
-make reconcile-once     # run one pass -> incidents + reconciliation_runs
-```
-
-## Status
-
-- ✅ Schema, `@angela/shared`, local Docker stack (ElasticMQ + runners)
-- ✅ Full pipeline: `webhook-ingest` → `normalize-event` → `ledger-import` → `reconcile`
-- ✅ 13 unit tests (normalizer, CSV parser, matching engine)
-- ⏳ Deploy to AWS + Supabase (M5), Next.js dashboard (M6)
+"Missing" rules apply timing guards so a Stripe event that arrives before its
+ledger import isn't falsely flagged: empty ledger, a grace period
+(`ANGELA_APP__RECONCILE_GRACE_PERIOD_SECS`) and a coverage watermark. Incidents
+dedupe on a stable per-problem key, so repeated runs never duplicate; fixed
+problems auto-resolve. Each run also flags suspect deploys and silent sources.
 
 ## Commands
 
-`make help` lists everything. Common: `make test`, `make typecheck`, `make up`, `make dev`.
+`make help` lists everything. Common: `make test`, `make lint`, `make up`.
 
-## What's deliberately excluded from v1
-
-Auth/multi-tenant, non-Stripe processors, real-time reconciliation, configurable
-rule engine, AI, historical backfill, advanced dashboard, SOC2 tooling. Each
-waits for a concrete trigger (second customer, enterprise questionnaire, SLA).
+`make test` runs the unit tests everywhere and the database tests against the
+local Postgres (`ANGELA_TEST_DATABASE_URL` overrides it; they skip without one).

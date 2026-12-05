@@ -40,12 +40,23 @@ mod tests {
 
     #[test]
     fn keeps_case_and_trims() {
-        assert_eq!(clean_environment(Some(&json!("  Staging "))).as_deref(), Some("Staging"));
+        assert_eq!(
+            clean_environment(Some(&json!("  Staging "))).as_deref(),
+            Some("Staging")
+        );
     }
 
     #[test]
     fn refuses_what_would_break_a_label() {
-        for bad in [json!(""), json!("   "), json!("a b"), json!("a/b"), json!("None"), json!(7), json!("x".repeat(65))] {
+        for bad in [
+            json!(""),
+            json!("   "),
+            json!("a b"),
+            json!("a/b"),
+            json!("None"),
+            json!(7),
+            json!("x".repeat(65)),
+        ] {
             assert_eq!(clean_environment(Some(&bad)), None, "{bad}");
         }
         assert_eq!(clean_environment(None), None);
@@ -53,8 +64,14 @@ mod tests {
 
     #[test]
     fn falls_back_to_the_key_then_production() {
-        assert_eq!(resolve_environment(Some(&json!("dev")), Some("staging")), "dev");
-        assert_eq!(resolve_environment(Some(&json!("a b")), Some("staging")), "staging");
+        assert_eq!(
+            resolve_environment(Some(&json!("dev")), Some("staging")),
+            "dev"
+        );
+        assert_eq!(
+            resolve_environment(Some(&json!("a b")), Some("staging")),
+            "staging"
+        );
         assert_eq!(resolve_environment(None, None), "production");
     }
 }

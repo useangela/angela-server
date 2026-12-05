@@ -40,7 +40,11 @@ pub fn key_prefix(key: &str) -> &str {
 
 /// Which kind of key this is, by its `sk`/`pk` tag.
 pub fn key_kind(key: &str) -> KeyKind {
-    if key.starts_with("ag_pk_") { KeyKind::Publishable } else { KeyKind::Secret }
+    if key.starts_with("ag_pk_") {
+        KeyKind::Publishable
+    } else {
+        KeyKind::Secret
+    }
 }
 
 /// The bearer token of an `Authorization` header, trimmed (`Bearer` is optional

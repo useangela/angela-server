@@ -70,7 +70,10 @@ fn refund_status(status: Option<&str>) -> Status {
 
 /// The canonical row, or `None` for an event type we don't reconcile.
 pub fn normalize_stripe_event(payload: &Value) -> Option<CanonicalRow> {
-    let obj = payload.get("data")?.get("object").filter(|o| o.is_object())?;
+    let obj = payload
+        .get("data")?
+        .get("object")
+        .filter(|o| o.is_object())?;
     let id = || str_of(obj, "id").unwrap_or("").to_owned();
     match str_of(obj, "object")? {
         "charge" => Some(CanonicalRow {
@@ -86,7 +89,9 @@ pub fn normalize_stripe_event(payload: &Value) -> Option<CanonicalRow> {
             event_type: Kind::Payment,
             external_id: str_of(obj, "latest_charge").map_or_else(id, str::to_owned),
             parent_external_id: None,
-            amount_minor: int_of(obj, "amount_received").or_else(|| int_of(obj, "amount")).unwrap_or(0),
+            amount_minor: int_of(obj, "amount_received")
+                .or_else(|| int_of(obj, "amount"))
+                .unwrap_or(0),
             currency: currency(obj),
             status: pi_status(str_of(obj, "status")),
             occurred_at: at(int_of(obj, "created")),
@@ -133,10 +138,20 @@ mod tests {
             "latest_charge": "ch_9", "amount": 500, "amount_received": 450,
             "currency": "EUR", "status": "succeeded", "created": 1}}});
         let row = normalize_stripe_event(&p).unwrap();
-        assert_eq!((row.external_id.as_str(), row.amount_minor, row.currency.as_str()), ("ch_9", 450, "eur"));
+        assert_eq!(
+            (
+                row.external_id.as_str(),
+                row.amount_minor,
+                row.currency.as_str()
+            ),
+            ("ch_9", 450, "eur")
+        );
         let p = json!({"data": {"object": {"object": "payment_intent", "id": "pi_1", "status": "canceled"}}});
         let row = normalize_stripe_event(&p).unwrap();
-        assert_eq!((row.external_id.as_str(), row.status), ("pi_1", Status::Canceled));
+        assert_eq!(
+            (row.external_id.as_str(), row.status),
+            ("pi_1", Status::Canceled)
+        );
     }
 
     #[test]
@@ -156,12 +171,18 @@ mod tests {
         assert_eq!(normalize_stripe_event(&p).unwrap().status, Status::Refunded);
         let p = json!({"data": {"object": {"object": "charge", "id": "ch_1", "amount": 100,
             "amount_refunded": 30, "status": "succeeded"}}});
-        assert_eq!(normalize_stripe_event(&p).unwrap().status, Status::PartiallyRefunded);
+        assert_eq!(
+            normalize_stripe_event(&p).unwrap().status,
+            Status::PartiallyRefunded
+        );
     }
 
     #[test]
     fn returns_none_for_unmappable_event_types() {
-        assert_eq!(normalize_stripe_event(&json!({"data": {"object": {"object": "customer"}}})), None);
+        assert_eq!(
+            normalize_stripe_event(&json!({"data": {"object": {"object": "customer"}}})),
+            None
+        );
         assert_eq!(normalize_stripe_event(&json!({})), None);
     }
 }

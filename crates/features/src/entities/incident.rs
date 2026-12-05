@@ -1,7 +1,7 @@
 //! `incidents`.
 
-use sea_orm::entity::prelude::*;
 use super::enums::{IncidentSeverity, IncidentStatus, IncidentType};
+use sea_orm::entity::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "incidents")]

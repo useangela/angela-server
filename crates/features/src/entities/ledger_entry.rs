@@ -1,7 +1,7 @@
 //! `ledger_entries`.
 
+use super::enums::LedgerEntryType;
 use sea_orm::entity::prelude::*;
-use super::enums::{LedgerEntryType};
 
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "ledger_entries")]

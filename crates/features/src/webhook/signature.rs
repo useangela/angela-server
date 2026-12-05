@@ -37,8 +37,12 @@ pub fn verify(payload: &[u8], header: &str, secret: &str, now: i64) -> Result<()
         return Err(SignatureError::NoMatch);
     }
     let matched = signatures.iter().any(|sig| {
-        let Ok(expected) = hex::decode(sig) else { return false };
-        let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else { return false };
+        let Ok(expected) = hex::decode(sig) else {
+            return false;
+        };
+        let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
+            return false;
+        };
         mac.update(timestamp.to_string().as_bytes());
         mac.update(b".");
         mac.update(payload);
@@ -62,7 +66,10 @@ pub fn sign(payload: &[u8], secret: &str, timestamp: i64) -> String {
     };
     mac.update(format!("{timestamp}.").as_bytes());
     mac.update(payload);
-    format!("t={timestamp},v1={}", hex::encode(mac.finalize().into_bytes()))
+    format!(
+        "t={timestamp},v1={}",
+        hex::encode(mac.finalize().into_bytes())
+    )
 }
 
 #[cfg(test)]
@@ -75,7 +82,10 @@ mod tests {
     #[test]
     fn a_fresh_signature_over_the_raw_body_verifies() {
         let body = br#"{"id":"evt_1"}"#;
-        assert_eq!(verify(body, &sign(body, SECRET, NOW), SECRET, NOW + 10), Ok(()));
+        assert_eq!(
+            verify(body, &sign(body, SECRET, NOW), SECRET, NOW + 10),
+            Ok(())
+        );
     }
 
     #[test]
@@ -89,16 +99,31 @@ mod tests {
     fn a_tampered_body_another_secret_or_garbage_is_refused() {
         let body = b"{}";
         let header = sign(body, SECRET, NOW);
-        assert_eq!(verify(b"{ }", &header, SECRET, NOW), Err(SignatureError::NoMatch));
-        assert_eq!(verify(body, &header, "whsec_other", NOW), Err(SignatureError::NoMatch));
-        assert_eq!(verify(body, "nonsense", SECRET, NOW), Err(SignatureError::Malformed));
-        assert_eq!(verify(body, &format!("t={NOW}"), SECRET, NOW), Err(SignatureError::NoMatch));
+        assert_eq!(
+            verify(b"{ }", &header, SECRET, NOW),
+            Err(SignatureError::NoMatch)
+        );
+        assert_eq!(
+            verify(body, &header, "whsec_other", NOW),
+            Err(SignatureError::NoMatch)
+        );
+        assert_eq!(
+            verify(body, "nonsense", SECRET, NOW),
+            Err(SignatureError::Malformed)
+        );
+        assert_eq!(
+            verify(body, &format!("t={NOW}"), SECRET, NOW),
+            Err(SignatureError::NoMatch)
+        );
     }
 
     #[test]
     fn a_replayed_signature_outside_the_tolerance_is_refused() {
         let body = b"{}";
         let header = sign(body, SECRET, NOW);
-        assert_eq!(verify(body, &header, SECRET, NOW + TOLERANCE_SECS + 1), Err(SignatureError::Expired));
+        assert_eq!(
+            verify(body, &header, SECRET, NOW + TOLERANCE_SECS + 1),
+            Err(SignatureError::Expired)
+        );
     }
 }

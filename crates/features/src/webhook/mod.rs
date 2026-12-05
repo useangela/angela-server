@@ -11,7 +11,9 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use nest_rs::core::{injectable, input, module};
-use nest_rs::http::{Header, HeaderName, HeaderValue, RawBody, Response, StatusCode, controller, routes};
+use nest_rs::http::{
+    Header, HeaderName, HeaderValue, RawBody, Response, StatusCode, controller, routes,
+};
 use nest_rs::queue::Jobs;
 use nest_rs::seaorm::{Insertion, Repo};
 use sea_orm::ActiveValue::Set;
@@ -63,27 +65,46 @@ impl WebhookService {
         // 1. Verify the signature, or skip it in local development.
         if !self.config.webhook_skip_signature.is_open() {
             let Some(secret) = &self.config.stripe_webhook_secret else {
-                let err = AngelaError::internal("config_error", "missing required env var: STRIPE_WEBHOOK_SECRET");
+                let err = AngelaError::internal(
+                    "config_error",
+                    "missing required env var: STRIPE_WEBHOOK_SECRET",
+                );
                 tracing::error!(target: crate::TARGET, code = err.code(), "webhook secret is not configured");
                 return (StatusCode::INTERNAL_SERVER_ERROR, json!(err.message()));
             };
             let Some(header) = signature else {
                 tracing::warn!(target: crate::TARGET, code = "invalid_signature", "webhook rejected: missing Stripe-Signature header");
-                return (StatusCode::BAD_REQUEST, json!("Missing Stripe-Signature header"));
+                return (
+                    StatusCode::BAD_REQUEST,
+                    json!("Missing Stripe-Signature header"),
+                );
             };
-            if let Err(e) = signature::verify(raw, header, secret.expose_secret(), Utc::now().timestamp()) {
+            if let Err(e) =
+                signature::verify(raw, header, secret.expose_secret(), Utc::now().timestamp())
+            {
                 // A bad signature is permanent: 400, never 5xx, or Stripe
                 // retries a request that can never succeed.
                 tracing::warn!(target: crate::TARGET, code = "invalid_signature", reason = %e, "webhook signature check failed");
-                return (StatusCode::BAD_REQUEST, json!(format!("Signature check failed: {e}")));
+                return (
+                    StatusCode::BAD_REQUEST,
+                    json!(format!("Signature check failed: {e}")),
+                );
             }
         }
         let Ok(event) = serde_json::from_slice::<Value>(raw) else {
             tracing::warn!(target: crate::TARGET, code = "invalid_json", bytes = raw.len(), "webhook rejected");
             return (StatusCode::BAD_REQUEST, json!("Invalid JSON body"));
         };
-        let id = event.get("id").and_then(Value::as_str).unwrap_or_default().to_owned();
-        let kind = event.get("type").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let id = event
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let kind = event
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
         let workspace_id = self.config.workspace_id;
         tracing::info!(target: crate::TARGET, %workspace_id, stripe_event_id = id, event_type = kind, "webhook received");
 
@@ -94,11 +115,18 @@ impl WebhookService {
                 source: Set("stripe".into()),
                 stripe_event_id: Set(id.clone()),
                 event_type: Set(kind.clone()),
-                api_version: Set(event.get("api_version").and_then(Value::as_str).map(str::to_owned)),
+                api_version: Set(event
+                    .get("api_version")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)),
                 payload: Set(event.clone()),
                 ..Default::default()
             },
-            [raw_event::Column::WorkspaceId, raw_event::Column::Source, raw_event::Column::StripeEventId],
+            [
+                raw_event::Column::WorkspaceId,
+                raw_event::Column::Source,
+                raw_event::Column::StripeEventId,
+            ],
         )
         .await;
         let raw_event_id = match persisted {
@@ -111,13 +139,19 @@ impl WebhookService {
                 // A real database error: 500 so Stripe retries (idempotent).
                 let err = AngelaError::from_repo(&e, &Context::new()).with("table", "raw_events");
                 tracing::error!(target: crate::TARGET, code = err.code(), err = %err.to_json(), "could not persist raw event");
-                return (StatusCode::INTERNAL_SERVER_ERROR, json!(format!("DB error: {}", err.message())));
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    json!(format!("DB error: {}", err.message())),
+                );
             }
         };
 
         // 3. Enqueue for normalization. Stripe's live/test split becomes the
         // environment, so test webhooks never reconcile against live money.
-        let livemode = event.get("livemode").and_then(Value::as_bool).unwrap_or(false);
+        let livemode = event
+            .get("livemode")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let job = NormalizeCommand {
             schema_version: 1,
             kind: "stripe.event.received".into(),
@@ -134,7 +168,10 @@ impl WebhookService {
             // Stripe retries the whole (idempotent) step.
             let reason = nest_rs::core::error_message(&e);
             tracing::error!(target: crate::TARGET, code = "enqueue_failed", %raw_event_id, reason, "enqueue failed");
-            return (StatusCode::INTERNAL_SERVER_ERROR, json!(format!("Enqueue failed: {reason}")));
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!(format!("Enqueue failed: {reason}")),
+            );
         }
         tracing::info!(target: crate::TARGET, %raw_event_id, duration_ms = started.elapsed().as_millis(), "webhook accepted");
         (StatusCode::OK, json!({ "received": true }))

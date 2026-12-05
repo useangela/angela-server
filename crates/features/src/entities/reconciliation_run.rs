@@ -1,7 +1,7 @@
 //! `reconciliation_runs`.
 
+use super::enums::RunStatus;
 use sea_orm::entity::prelude::*;
-use super::enums::{RunStatus};
 
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "reconciliation_runs")]

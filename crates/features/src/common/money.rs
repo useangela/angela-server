@@ -27,7 +27,10 @@ pub fn currency_exponent(currency: &str) -> u32 {
 /// units for `currency`, rounding half away from zero. Exact decimal arithmetic,
 /// so "0.29" is 29 cents, never 28.
 pub fn amount_to_minor(amount: &str, currency: &str) -> Result<i64, AngelaError> {
-    let cleaned: String = amount.chars().filter(|c| *c != ',' && !c.is_whitespace()).collect();
+    let cleaned: String = amount
+        .chars()
+        .filter(|c| *c != ',' && !c.is_whitespace())
+        .collect();
     let invalid = || {
         AngelaError::validation("invalid_amount", format!("Invalid amount: {amount:?}"))
             .with("field", "amount")
@@ -51,7 +54,11 @@ pub fn minor_to_display(minor: i64, currency: &str) -> String {
 
 /// `"20.00 USD"`.
 pub fn display_amount(minor: i64, currency: &str) -> String {
-    format!("{} {}", minor_to_display(minor, currency), currency.to_uppercase())
+    format!(
+        "{} {}",
+        minor_to_display(minor, currency),
+        currency.to_uppercase()
+    )
 }
 
 #[cfg(test)]
