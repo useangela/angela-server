@@ -269,9 +269,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Migration names are unique and ordered
+      - name: Migration numbers are unique
         run: |
-          ls supabase/migrations | sed -E 's/^([0-9]+)_.*/\1/' | sort | uniq -d | tee /dev/stderr | (! read)
+          dupes=$(find supabase/migrations -name '*.sql' -printf '%f
+' | cut -d_ -f1 | sort | uniq -d)
+          if [ -n "$dupes" ]; then echo "duplicate migration numbers: $dupes"; exit 1; fi
       - name: Python scripts compile
         run: python -m py_compile scripts/*.py
       - name: Shell scripts
