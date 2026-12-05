@@ -15,3 +15,6 @@ services/daily-report/out/
 .sst/
 .open-next/
 sst-env.d.ts
+
+# Rust
+target/
