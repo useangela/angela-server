@@ -133,9 +133,46 @@ Every variable carries the `ANGELA_` prefix (the images set `NESTRS_ENV_PREFIX=A
 | `LOG_LEVEL` | `RUST_LOG` |
 | `WEBHOOK_PORT`, `INGEST_PORT`, `LEDGER_IMPORT_PORT` | one port, `ANGELA_HTTP__PORT` |
 
-## Known gaps (before this is production-grade)
+## Known gaps and potential bugs (before this is production-grade)
+
+### Gaps
+
 
 - **Migrations in CI**: `supabase db push` isn't a pipeline step yet.
 - **Multi-tenant webhook routing**: webhooks still bind one `ANGELA_APP__WORKSPACE_ID`;
   routing Connect webhooks by `event.account` is open.
 - **WAF**: add a web ACL on the load balancer before public launch.
+- **Dashboard on Next.js 14**: `next@14.2.35` closes the critical middleware
+  authorization bypass, but other high and critical advisories (Image
+  Optimization RCE, Server Actions DoS/SSRF) are fixed only in Next.js 15.5.28+.
+  Until the dashboard moves to 15.x, the Security workflow's `pnpm audit` reports
+  without blocking.
+- **Normalizer coverage**: Stripe webhooks are mapped for charges, payment
+  intents and refunds only. Disputes, payouts, invoices and subscriptions are
+  skipped, so the `missing_dispute` and `missing_subscription_charge` rules see
+  webhook data only through the SDK.
+- **Not yet exercised on AWS**: ECS task-role credentials (SQS and S3 with no
+  static keys), the load balancer's `/health/ready` check and
+  `ANGELA_SQS__QUEUE_PREFIX` are tested against the local emulator only.
+- **NestRS from a fork**: `nest-rs` is a git dependency on
+  `HatemSaadallah/NestRS@integration/angela` until YV17labs/NestRS #30–#35 merge;
+  then switch to the released crate.
+
+### Potential bugs
+
+- **A shorter ledger re-upload keeps stale rows**: re-uploading a CSV with
+  fewer lines leaves the dropped lines' `ledger_entries` behind, so a duplicate
+  fixed by deleting a line is never resolved. Deleting them needs a decision on
+  `incidents.ledger_entry_id`, which references those rows with no `ON DELETE`.
+  Pinned by the ignored test
+  `ledger::import_tests::a_corrected_upload_that_drops_a_line_drops_its_row`.
+- **Case-only reference collisions**: two ledger references that differ only by
+  letter case produce the same incident dedupe key; if both raise an incident in
+  one run, the insert can hit the unique constraint and fail the whole run.
+- **Tolerance and fee-net don't combine**: a ledger booked net of fees and also
+  off by a cent is flagged `amount_mismatch`.
+- **Webhook without an `id`**: an event with no `id` is stored with an empty
+  `stripe_event_id`, so a second such event dedupes against the first.
+- **Webhook error bodies**: refusals (e.g. `Signature check failed: …`) are
+  plain text labelled `application/json`, as API Gateway sent them before;
+  NestRS rewrites non-JSON error replies, so changing the label needs care.
