@@ -1,5 +1,5 @@
-//! angela's own settings, read from `<PREFIX>_ANGELA__*` (the deployments set
-//! `NESTRS_ENV_PREFIX=ANGELA`, so `ANGELA_ANGELA__WORKSPACE_ID`, …).
+//! angela's own settings, read from `<PREFIX>_APP__*`. The images set
+//! `NESTRS_ENV_PREFIX=ANGELA`, so `ANGELA_APP__WORKSPACE_ID`, …
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -17,7 +17,7 @@ const GRACE: DurationBounds = DurationBounds::secs(
     Bound::new(30 * 24 * 3600, "past 30 days a missing entry is never flagged in time"),
 );
 
-#[config(namespace = "angela")]
+#[config(namespace = "app")]
 #[derive(Clone)]
 pub struct AngelaConfig {
     /// The deployment's own workspace: Stripe webhooks and an untagged ledger

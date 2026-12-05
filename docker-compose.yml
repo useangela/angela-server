@@ -1,102 +1,76 @@
-# Free-shims local stack. Supabase runs separately via the Supabase CLI
-# (`supabase start`); this compose brings up ElasticMQ + the node runners.
-# The runners reach Supabase on the host via host.docker.internal.
+# Local stack. Postgres is the Supabase CLI's (`supabase start`, port 54322);
+# this compose brings up the AWS emulator and angela's two binaries.
+#
+#   supabase start && docker compose up --build
+#
+# moto stands in for SQS *and* S3, including S3 → SQS bucket notifications,
+# so a CSV dropped in the ledger bucket reaches the worker exactly as in AWS.
 services:
-  elasticmq:
-    image: softwaremill/elasticmq-native:1.6.11
+  aws:
+    image: motoserver/moto:5.2.6
+    command: ["-p", "9324"]
     ports:
-      - "9324:9324" # SQS API
-      - "9325:9325" # web UI / stats
+      - "9324:9324"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9324/moto-api/')"]
+      interval: 2s
+      retries: 30
+
+  # One-shot: queues (+ DLQs), the ledger bucket and its notification.
+  aws-init:
+    image: motoserver/moto:5.2.6
+    entrypoint: ["python", "/scripts/local-aws.py", "http://aws:9324", "angela-ledgers"]
     volumes:
-      - ./elasticmq/elasticmq.conf:/opt/elasticmq.conf
+      - ./scripts/local-aws.py:/scripts/local-aws.py:ro
+    depends_on:
+      aws:
+        condition: service_healthy
 
-  # S3 shim for local ledger storage (the equivalent of elasticmq for SQS).
-  # Prod uses real AWS S3; only the S3_ENDPOINT differs.
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
+  api:
+    build:
+      context: .
+      target: api
     ports:
-      - "9000:9000" # S3 API
-      - "9001:9001" # console (minioadmin / minioadmin)
+      - "8080:8080"
+    env_file: .env
+    environment: &local
+      ANGELA_ENV: development
+      ANGELA_SEAORM__URL: postgres://postgres:postgres@host.docker.internal:54322/postgres?sslmode=disable
+      ANGELA_SQS__ENDPOINT: http://aws:9324
+      ANGELA_SQS__REGION: us-east-1
+      ANGELA_SQS__ACCESS_KEY_ID: test
+      ANGELA_SQS__SECRET_ACCESS_KEY: test
+      ANGELA_STORAGE__URL: s3://angela-ledgers
+      ANGELA_STORAGE__ENDPOINT: http://aws:9324
+      ANGELA_STORAGE__REGION: us-east-1
+      ANGELA_STORAGE__FORCE_PATH_STYLE: "true"
+      ANGELA_STORAGE__ACCESS_KEY: test
+      ANGELA_STORAGE__SECRET_KEY: test
+      ANGELA_HTTP__CORS_ORIGINS: "*"
+      ANGELA_HTTP__CORS_METHODS: POST,OPTIONS
+      ANGELA_HTTP__CORS_HEADERS: authorization,content-type,x-request-id,traceparent
+      ANGELA_HTTP__CORS_EXPOSED_HEADERS: x-request-id
+      ANGELA_HTTP__MAX_BODY_BYTES: "6291456"
+    depends_on:
+      aws-init:
+        condition: service_completed_successfully
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  worker:
+    build:
+      context: .
+      target: worker
+    ports:
+      - "8081:8080" # /health/* only
+    env_file: .env
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      <<: *local
+      ANGELA_APP__REPORT_OUT_DIR: /out
     volumes:
-      - minio-data:/data
-
-  webhook-ingest:
-    build: .
-    command: ["pnpm", "--filter", "@angela/webhook-ingest", "start"]
-    ports:
-      - "3000:3000"
-    env_file: .env
-    environment:
-      SQS_ENDPOINT: http://elasticmq:9324
-      SUPABASE_URL: http://host.docker.internal:54321
-      WEBHOOK_PORT: "3000"
+      - ./out:/out
     depends_on:
-      - elasticmq
+      aws-init:
+        condition: service_completed_successfully
     extra_hosts:
       - "host.docker.internal:host-gateway"
-
-  normalize-event:
-    build: .
-    command: ["pnpm", "--filter", "@angela/normalize-event", "start"]
-    env_file: .env
-    environment:
-      SQS_ENDPOINT: http://elasticmq:9324
-      SUPABASE_URL: http://host.docker.internal:54321
-    depends_on:
-      - elasticmq
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-  ledger-import:
-    build: .
-    command: ["pnpm", "--filter", "@angela/ledger-import", "start"]
-    ports:
-      - "3001:3001"
-    env_file: .env
-    environment:
-      SUPABASE_URL: http://host.docker.internal:54321
-      LEDGER_IMPORT_PORT: "3001"
-      S3_ENDPOINT: http://minio:9000
-      AWS_ACCESS_KEY_ID: minioadmin
-      AWS_SECRET_ACCESS_KEY: minioadmin
-    depends_on:
-      - minio
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-  reconcile:
-    build: .
-    command: ["pnpm", "--filter", "@angela/reconcile", "start"]
-    env_file: .env
-    environment:
-      SUPABASE_URL: http://host.docker.internal:54321
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-  daily-report:
-    build: .
-    command: ["pnpm", "--filter", "@angela/daily-report", "start"]
-    env_file: .env
-    environment:
-      SUPABASE_URL: http://host.docker.internal:54321
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-  ingest:
-    build: .
-    command: ["pnpm", "--filter", "@angela/ingest", "start"]
-    ports:
-      - "3005:3005"
-    env_file: .env
-    environment:
-      SUPABASE_URL: http://host.docker.internal:54321
-      INGEST_PORT: "3005"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-volumes:
-  minio-data:

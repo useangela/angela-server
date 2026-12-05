@@ -1,26 +1,47 @@
-# Shared image for the node "shim" runners (webhook-ingest, normalize-event,
-# reconcile, ledger-import). Deps are installed IN the image (linux-correct) so
-# there's no host/container node_modules clash. The compose service picks which
-# runner to start via `command:`. Rebuild after code changes: `docker compose up --build`.
-FROM node:20-bookworm-slim
+# syntax=docker/dockerfile:1.7
+#
+# angela's backend: one build, two images.
+#
+#   docker build --target api    -t angela-api .
+#   docker build --target worker -t angela-worker .
+#
+# Both binaries come out of a single `cargo build`, so the two images always
+# ship the same code. Every variable they read carries the ANGELA_ prefix
+# (NESTRS_ENV_PREFIX below): see DEPLOY.md for the full list.
 
-RUN corepack enable
-WORKDIR /app
+ARG RUST_VERSION=1.100
 
-# Install workspace deps first (cached layer). Copy every package manifest so
-# pnpm can resolve the workspace graph.
-COPY pnpm-workspace.yaml package.json pnpm-lock.yaml* ./
-COPY packages/shared/package.json packages/shared/
-COPY services/webhook-ingest/package.json services/webhook-ingest/
-COPY services/normalize-event/package.json services/normalize-event/
-COPY services/reconcile/package.json services/reconcile/
-COPY services/ledger-import/package.json services/ledger-import/
-COPY services/daily-report/package.json services/daily-report/
-COPY services/ingest/package.json services/ingest/
-RUN pnpm install
+FROM rust:${RUST_VERSION}-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock clippy.toml ./
+COPY apps/api apps/api
+COPY apps/worker apps/worker
+COPY crates crates
+COPY fixtures fixtures
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked -p api -p worker \
+ && mkdir -p /out \
+ && cp target/release/api target/release/worker /out/
 
-# Then the source.
-COPY . .
+# Distroless: glibc, CA certificates, a non-root user, nothing else. TLS is
+# rustls throughout, so there is no OpenSSL to ship.
+FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
+ENV NESTRS_ENV_PREFIX=ANGELA \
+    ANGELA_HTTP__PORT=8080
+EXPOSE 8080
+USER nonroot
 
-# Overridden per-service in docker-compose.yml.
-CMD ["pnpm", "--filter", "@angela/webhook-ingest", "start"]
+# The HTTP edge: /v1/events, /v1/client-events, /v1/deploys,
+# /webhooks/stripe, and /health/{live,ready,startup}.
+FROM runtime AS api
+COPY --from=build /out/api /usr/local/bin/api
+ENTRYPOINT ["/usr/local/bin/api"]
+
+# The background worker: the normalize queue, ledger imports off S3
+# notifications, the hourly reconcile and the daily report. It serves only
+# /health/* on its port.
+FROM runtime AS worker
+COPY --from=build /out/worker /usr/local/bin/worker
+ENTRYPOINT ["/usr/local/bin/worker"]

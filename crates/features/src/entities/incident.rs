@@ -23,6 +23,8 @@ pub struct Model {
     pub resolved_at: Option<DateTimeWithTimeZone>,
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: DateTimeWithTimeZone,
+    /// The Postgres enum `incident_disposition`, read and written as its text.
+    #[sea_orm(select_as = "text", save_as = "incident_disposition")]
     pub disposition: String,
     pub disposed_by: Option<Uuid>,
     pub disposed_at: Option<DateTimeWithTimeZone>,

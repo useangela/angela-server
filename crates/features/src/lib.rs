@@ -18,4 +18,5 @@ pub mod ingest;
 pub mod ledger;
 pub mod normalize;
 pub mod reconcile;
+pub mod report;
 pub mod webhook;

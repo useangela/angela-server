@@ -149,7 +149,7 @@ pub struct WebhookController {
 
 #[routes]
 impl WebhookController {
-    /// A Stripe event delivery, verified against `<PREFIX>_ANGELA__STRIPE_WEBHOOK_SECRET`.
+    /// A Stripe event delivery, verified against `<PREFIX>_APP__STRIPE_WEBHOOK_SECRET`.
     #[post("/stripe")]
     #[public]
     async fn stripe(&self, headers: Header<WebhookHeaders>, RawBody(body): RawBody) -> Response {
