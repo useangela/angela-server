@@ -27,7 +27,7 @@ jobs:
     name: fmt + clippy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -56,7 +56,7 @@ jobs:
         image: motoserver/moto:5.2.6
         ports: ["9324:5000"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -82,7 +82,7 @@ jobs:
         run: cargo test --workspace --locked --doc
       - name: Test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: junit
           path: target/nextest/ci/junit.xml
@@ -132,7 +132,7 @@ jobs:
       ANGELA_HTTP__CORS_EXPOSED_HEADERS: x-request-id
       ANGELA_HTTP__MAX_BODY_BYTES: "6291456"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -178,7 +178,7 @@ jobs:
           ! grep -E '\bERROR\b' logs/api.log logs/worker.log
       - name: Logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-logs
           path: |
@@ -195,10 +195,10 @@ jobs:
       COMPOSE: docker compose -f docker-compose.yml -f .github/ci/compose.ci.yml
       PG: postgres://postgres:postgres@localhost:54322/postgres?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Build the api image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: api
@@ -207,7 +207,7 @@ jobs:
           cache-from: type=gha,scope=images
           cache-to: type=gha,scope=images,mode=max
       - name: Build the worker image (same build stage, from cache)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           target: worker
@@ -241,9 +241,9 @@ jobs:
     name: dashboard (typecheck + build)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           cache: pnpm
@@ -268,7 +268,7 @@ jobs:
     name: migrations, scripts, workflows
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Migration numbers are unique
         run: |
           dupes=$(find supabase/migrations -name '*.sql' -printf '%f\n' | cut -d_ -f1 | sort | uniq -d)
