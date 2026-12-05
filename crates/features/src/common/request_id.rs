@@ -11,9 +11,13 @@ use nest_rs::http::Request;
 pub const HEADER: &str = "x-request-id";
 
 pub fn request_id(req: &Request) -> String {
-    req.headers()
-        .get(HEADER)
-        .and_then(|v| v.to_str().ok())
+    request_id_from(req.headers().get(HEADER).and_then(|v| v.to_str().ok()))
+}
+
+/// [`request_id`] from the caller's header value, for a handler that read it
+/// through a header DTO.
+pub fn request_id_from(header: Option<&str>) -> String {
+    header
         .map(str::trim)
         .filter(|v| !v.is_empty() && v.len() <= 128 && v.chars().all(|c| c.is_ascii_graphic()))
         .map(str::to_owned)

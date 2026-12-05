@@ -225,6 +225,29 @@ impl AngelaError {
         classified.with_context(context)
     }
 
+    /// A value the schema's enum has never heard of — the exact shape of the
+    /// dispute-status outage. Terminal; the enum and the value are in the
+    /// context. Checked before the write, so the database never sees it.
+    pub fn invalid_enum(pg_enum: &'static str, value: &str, context: &Context) -> Self {
+        Self::data_rejected("invalid_enum_value", format!("database rejected value for enum {pg_enum}"))
+            .with_context(context)
+            .with("pg_code", "22P02")
+            .with("pg_enum", pg_enum)
+            .with("rejected_value", value)
+            .caused_by(format!("invalid input value for enum {pg_enum}: \"{value}\""))
+    }
+
+    /// A timestamp Postgres would refuse (22007), refused before the write.
+    pub fn invalid_timestamp(column: &'static str, value: &str, context: &Context) -> Self {
+        Self::data_rejected(
+            "invalid_field_value",
+            format!("invalid input syntax for type timestamp with time zone: \"{value}\""),
+        )
+        .with_context(context)
+        .with("pg_code", "22007")
+        .with("pg_column", column)
+    }
+
     /// Normalizes anything thrown into an `AngelaError`.
     pub fn from_any(err: &anyhow::Error) -> Self {
         match err.downcast_ref::<Self>() {
@@ -307,6 +330,14 @@ impl From<uuid::Uuid> for OptValue {
     }
 }
 
+impl From<nest_rs::database::AtomicError> for AngelaError {
+    /// A savepoint the database would not settle: nothing in it stands, and a
+    /// retry may well succeed.
+    fn from(err: nest_rs::database::AtomicError) -> Self {
+        Self::transient("db_error", nest_rs::core::error_message(&err))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,3 +402,4 @@ mod tests {
         assert_eq!(e.context()["event_id"], "evt_9");
     }
 }
+

@@ -3,6 +3,7 @@
 //!   - trimmed; empty is treated as "not provided"
 //!   - max 64 chars, no whitespace or forward slash
 //!   - not the literal "none" (case-insensitive)
+//!
 //! Case is otherwise preserved (environments are case-sensitive).
 
 use serde_json::Value;

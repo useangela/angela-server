@@ -114,9 +114,8 @@ pub fn parse_ledger_csv(text: &str) -> ParseResult {
             return out;
         }
     };
-    let mut row: i32 = 1;
-    for record in reader.records() {
-        row += 1;
+    // The header is row 1.
+    for (row, record) in (2_i32..).zip(reader.records()) {
         let parsed = record
             .map_err(|e| format!("unreadable row: {e}"))
             .and_then(|record| {

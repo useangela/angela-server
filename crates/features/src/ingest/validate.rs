@@ -49,7 +49,8 @@ pub fn text(v: Option<&Value>) -> Option<String> {
     }
 }
 
-fn truthy(v: Option<&Value>) -> bool {
+/// JS truthiness of a field, as the TS checks read it.
+pub fn truthy(v: Option<&Value>) -> bool {
     match v {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,

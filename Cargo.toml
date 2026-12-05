@@ -29,6 +29,7 @@ csv = "1.4"
 regex = "1.13"
 base64 = "0.23"
 rust_decimal = "1.43"
+pdf-writer = "0.15"
 
 features = { path = "crates/features" }
 
