@@ -19,7 +19,7 @@
     "remove": "sst remove --stage prod"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
+    "@types/node": "^26.6.11",
     "sst": "^4.17.1",
     "typescript": "^5.6.3"
   }
