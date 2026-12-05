@@ -44,4 +44,8 @@ ENTRYPOINT ["/usr/local/bin/api"]
 # /health/* on its port.
 FROM runtime AS worker
 COPY --from=build /out/worker /usr/local/bin/worker
+# Mock-mode report PDFs (no Resend key). Owned by nonroot, so a named volume
+# mounted here starts writable.
+COPY --from=build --chown=65532:65532 /reports /reports
+ENV ANGELA_APP__REPORT_OUT_DIR=/reports
 ENTRYPOINT ["/usr/local/bin/worker"]

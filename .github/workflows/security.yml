@@ -1,0 +1,34 @@
+name: Security
+
+on:
+  pull_request:
+    paths: ["Cargo.lock", "pnpm-lock.yaml", "deny.toml", ".github/workflows/security.yml"]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays: advisories published since the last change
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-deny:
+    name: Rust advisories, licenses, sources
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans sources
+
+  pnpm-audit:
+    name: npm advisories (production deps)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: pnpm audit --prod --audit-level high

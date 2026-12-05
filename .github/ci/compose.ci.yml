@@ -1,0 +1,26 @@
+# CI overlay on docker-compose.yml: the Postgres a laptop gets from the Supabase
+# CLI, the images the workflow built, and a webhook secret so signatures are
+# checked (the smoke test sends a forged one).
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "54322:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  api:
+    image: angela-api:ci
+    environment:
+      ANGELA_SEAORM__URL: postgres://postgres:postgres@db:5432/postgres?sslmode=disable
+      ANGELA_APP__STRIPE_WEBHOOK_SECRET: whsec_smoke
+      ANGELA_APP__WEBHOOK_SKIP_SIGNATURE: "false"
+
+  worker:
+    image: angela-worker:ci
+    environment:
+      ANGELA_SEAORM__URL: postgres://postgres:postgres@db:5432/postgres?sslmode=disable

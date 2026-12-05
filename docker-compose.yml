@@ -64,13 +64,15 @@ services:
     ports:
       - "8081:8080" # /health/* only
     env_file: .env
-    environment:
-      <<: *local
-      ANGELA_APP__REPORT_OUT_DIR: /out
+    environment: *local
+    # Mock-mode report PDFs: `docker compose cp worker:/reports ./out`
     volumes:
-      - ./out:/out
+      - reports:/reports
     depends_on:
       aws-init:
         condition: service_completed_successfully
     extra_hosts:
       - "host.docker.internal:host-gateway"
+
+volumes:
+  reports:

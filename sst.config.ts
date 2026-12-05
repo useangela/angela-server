@@ -108,7 +108,7 @@ export default $config({
       ANGELA_STORAGE__REGION: region,
       ANGELA_APP__STRIPE_WEBHOOK_SECRET: stripeWebhookSecret.value,
       ANGELA_APP__REPORT_FROM: "angela <reports@angela.eu>",
-      ANGELA_APP__REPORT_OUT_DIR: "/tmp",
+      ANGELA_APP__REPORT_OUT_DIR: "/tmp", // writable on Fargate; PDFs only in mock mode
       ...slack,
       ...resend,
     }));
