@@ -4,6 +4,9 @@ mod controller;
 mod service;
 pub mod validate;
 
+#[cfg(test)]
+mod http_tests;
+
 pub use controller::{IngestController, IngestHeaders, respond};
 pub use service::{IngestService, Principal, Reply};
 

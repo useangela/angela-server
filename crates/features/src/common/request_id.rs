@@ -24,3 +24,47 @@ pub fn request_id_from(header: Option<&str>) -> String {
         .or_else(|| nest_rs::core::current_trace_id().map(|t| t.to_hex()))
         .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn minted(id: &str) -> bool {
+        id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
+    }
+
+    #[test]
+    fn a_printable_bounded_caller_id_is_kept_trimmed() {
+        assert_eq!(request_id_from(Some("req_123")), "req_123");
+        assert_eq!(request_id_from(Some("  req-9  ")), "req-9");
+        let at_limit = "a".repeat(128);
+        assert_eq!(request_id_from(Some(&at_limit)), at_limit);
+        assert_eq!(
+            request_id_from(Some("~!@#$%^&*()_+{}|:<>?")),
+            "~!@#$%^&*()_+{}|:<>?"
+        );
+    }
+
+    #[test]
+    fn anything_else_is_replaced_by_a_fresh_id() {
+        for bad in [
+            None,
+            Some(""),
+            Some("   "),
+            Some("has space"),
+            Some("tab\there"),
+            Some("naïve"),
+            Some("new\nline"),
+        ] {
+            let id = request_id_from(bad);
+            assert!(minted(&id), "{bad:?} gave {id:?}");
+        }
+        let too_long = "a".repeat(129);
+        assert!(minted(&request_id_from(Some(&too_long))));
+    }
+
+    #[test]
+    fn two_requests_without_an_id_get_two_ids() {
+        assert_ne!(request_id_from(None), request_id_from(None));
+    }
+}

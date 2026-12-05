@@ -376,7 +376,7 @@ impl IngestService {
 /// request. Its own savepoint keeps a failure from poisoning the unit.
 async fn touch_last_used(key_id: Uuid) {
     let stamped = atomic(async {
-        Repo::<api_key::Entity>::update_many(
+        Repo::<api_key::Entity>::update_many_unscoped(
             api_key::ActiveModel {
                 last_used_at: Set(Some(now())),
                 ..Default::default()

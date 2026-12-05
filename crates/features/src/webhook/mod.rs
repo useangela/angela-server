@@ -7,6 +7,9 @@
 
 pub mod signature;
 
+#[cfg(test)]
+mod http_tests;
+
 use std::sync::Arc;
 
 use chrono::Utc;

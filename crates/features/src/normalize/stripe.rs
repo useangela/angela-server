@@ -185,4 +185,144 @@ mod tests {
         );
         assert_eq!(normalize_stripe_event(&json!({})), None);
     }
+
+    fn object(o: Value) -> Option<CanonicalRow> {
+        normalize_stripe_event(&json!({"data": {"object": o}}))
+    }
+
+    #[test]
+    fn a_charges_status_table() {
+        for (fields, status) in [
+            (json!({"status": "succeeded"}), Status::Succeeded),
+            (json!({"status": "failed"}), Status::Failed),
+            (json!({"status": "pending"}), Status::Pending),
+            (json!({}), Status::Pending),
+            (
+                json!({"status": "succeeded", "amount_refunded": 0}),
+                Status::Succeeded,
+            ),
+            (
+                json!({"status": "failed", "refunded": true}),
+                Status::Refunded,
+            ),
+            (
+                json!({"status": "succeeded", "refunded": false, "amount_refunded": 1}),
+                Status::PartiallyRefunded,
+            ),
+        ] {
+            let mut o = json!({"object": "charge", "id": "ch_1", "amount": 100});
+            if let (Some(m), Some(extra)) = (o.as_object_mut(), fields.as_object()) {
+                m.extend(extra.clone());
+            }
+            assert_eq!(object(o).map(|r| r.status), Some(status), "{fields}");
+        }
+    }
+
+    #[test]
+    fn a_payment_intents_status_and_amount_fallbacks() {
+        for (status, expected) in [
+            ("succeeded", Status::Succeeded),
+            ("canceled", Status::Canceled),
+            ("processing", Status::Pending),
+            ("requires_payment_method", Status::Pending),
+        ] {
+            let row = object(json!({"object": "payment_intent", "id": "pi_1", "status": status}));
+            assert_eq!(row.map(|r| r.status), Some(expected), "{status}");
+        }
+        let row = object(json!({"object": "payment_intent", "id": "pi_1", "amount": 900}));
+        assert_eq!(
+            row.map(|r| r.amount_minor),
+            Some(900),
+            "no amount_received ⇒ amount"
+        );
+        let row = object(
+            json!({"object": "payment_intent", "id": "pi_1", "amount_received": 0, "amount": 900}),
+        );
+        assert_eq!(
+            row.map(|r| r.amount_minor),
+            Some(0),
+            "received zero is zero"
+        );
+    }
+
+    #[test]
+    fn a_refunds_status_and_parent_fallbacks() {
+        for (status, expected) in [
+            ("succeeded", Status::Succeeded),
+            ("failed", Status::Failed),
+            ("canceled", Status::Canceled),
+            ("pending", Status::Pending),
+            ("requires_action", Status::Pending),
+        ] {
+            let row = object(json!({"object": "refund", "id": "re_1", "status": status}));
+            assert_eq!(row.map(|r| r.status), Some(expected), "{status}");
+        }
+        let row = object(json!({"object": "refund", "id": "re_1", "payment_intent": "pi_1"}));
+        assert_eq!(
+            row.and_then(|r| r.parent_external_id).as_deref(),
+            Some("pi_1")
+        );
+        let row = object(
+            json!({"object": "refund", "id": "re_1", "charge": "ch_1", "payment_intent": "pi_1"}),
+        );
+        assert_eq!(
+            row.and_then(|r| r.parent_external_id).as_deref(),
+            Some("ch_1")
+        );
+        let row = object(json!({"object": "refund", "id": "re_1"}));
+        assert_eq!(row.and_then(|r| r.parent_external_id), None);
+    }
+
+    #[test]
+    fn missing_fields_read_as_zero_epoch_and_empty_and_currency_is_lowercased() {
+        let row = object(json!({"object": "charge", "currency": "EUR"})).unwrap();
+        assert_eq!(row.amount_minor, 0);
+        assert_eq!(row.external_id, "");
+        assert_eq!(row.currency, "eur");
+        assert_eq!(row.occurred_at.to_rfc3339(), "1970-01-01T00:00:00+00:00");
+        let row = object(json!({"object": "charge", "amount": "100"})).unwrap();
+        assert_eq!(row.amount_minor, 0, "a string amount is not Stripe's");
+    }
+
+    #[test]
+    fn stripe_objects_nothing_reconciles_yet_are_none() {
+        for kind in [
+            "dispute",
+            "payout",
+            "invoice",
+            "subscription",
+            "balance_transaction",
+            "customer",
+        ] {
+            assert_eq!(
+                object(json!({"object": kind, "id": "x_1", "amount": 1})),
+                None,
+                "{kind}"
+            );
+        }
+        assert_eq!(
+            normalize_stripe_event(&json!({"data": {"object": "charge"}})),
+            None
+        );
+        assert_eq!(
+            normalize_stripe_event(&json!({"data": {"object": {"id": "ch_1"}}})),
+            None
+        );
+        assert_eq!(normalize_stripe_event(&json!({"data": null})), None);
+        assert_eq!(normalize_stripe_event(&json!([])), None);
+    }
+
+    #[test]
+    fn amounts_stay_positive_and_direction_is_the_type() {
+        let refund = object(json!({"object": "refund", "id": "re_1", "amount": 500})).unwrap();
+        assert_eq!(
+            (refund.event_type, refund.amount_minor),
+            (Kind::Refund, 500)
+        );
+        let charge = object(json!({"object": "charge", "id": "ch_1", "amount": 500})).unwrap();
+        assert_eq!(
+            (charge.event_type, charge.amount_minor),
+            (Kind::Payment, 500)
+        );
+    }
 }

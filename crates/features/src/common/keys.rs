@@ -88,4 +88,63 @@ mod tests {
         assert_eq!(bearer(Some("ag_sk_1")), "ag_sk_1");
         assert_eq!(bearer(None), "");
     }
+
+    #[test]
+    fn the_bearer_scheme_is_optional_and_caseless_and_whitespace_is_trimmed() {
+        for (header, token) in [
+            (Some("BEARER ag_sk_1"), "ag_sk_1"),
+            (Some("\tBearer\tag_sk_1\n"), "ag_sk_1"),
+            (Some("   ag_sk_1   "), "ag_sk_1"),
+            (Some("Bearer"), ""),
+            (Some("Bearer    "), ""),
+            (Some(""), ""),
+            (Some("Basic dXNlcjpwYXNz"), "Basic dXNlcjpwYXNz"),
+            // A multi-byte character where the scheme would end is no panic.
+            (Some("béarer x"), "béarer x"),
+        ] {
+            assert_eq!(bearer(header), token, "{header:?}");
+        }
+    }
+
+    #[test]
+    fn the_lookup_prefix_is_the_first_eighteen_characters() {
+        let key = "ag_sk_live_0123456789abcdef";
+        assert_eq!(key_prefix(key), "ag_sk_live_0123456");
+        assert_eq!(key_prefix(key).len(), PREFIX_LEN);
+        assert_eq!(key_prefix("ag_sk_live_0123456"), "ag_sk_live_0123456");
+        // Not on a character boundary: the whole key, never a panic.
+        let odd = "ag_sk_live_012345é789";
+        assert_eq!(key_prefix(odd), odd);
+    }
+
+    #[test]
+    fn only_the_publishable_tag_makes_a_publishable_key() {
+        for (key, kind) in [
+            ("ag_pk_test_x", KeyKind::Publishable),
+            ("ag_sk_test_x", KeyKind::Secret),
+            ("AG_PK_test_x", KeyKind::Secret),
+            ("pk_live_stripe", KeyKind::Secret),
+            ("", KeyKind::Secret),
+        ] {
+            assert_eq!(key_kind(key), kind, "{key:?}");
+        }
+        assert_eq!(
+            (KeyKind::Secret.tag(), KeyKind::Secret.as_str()),
+            ("ag_sk_", "secret")
+        );
+        assert_eq!(
+            (KeyKind::Publishable.tag(), KeyKind::Publishable.as_str()),
+            ("ag_pk_", "publishable")
+        );
+    }
+
+    #[test]
+    fn the_stored_hash_is_lowercase_sha256_hex_and_distinct_per_key() {
+        assert_eq!(
+            hash_api_key("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_ne!(hash_api_key("ag_sk_test_a"), hash_api_key("ag_sk_test_b"));
+        assert_ne!(hash_api_key("ag_sk_test_a"), hash_api_key("ag_sk_test_a "));
+    }
 }

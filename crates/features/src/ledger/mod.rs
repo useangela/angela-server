@@ -5,6 +5,9 @@
 
 pub mod parse;
 
+#[cfg(test)]
+mod import_tests;
+
 use std::sync::Arc;
 
 use chrono::Utc;

@@ -1242,7 +1242,7 @@ mod tests {
 
 /// Runs against the local Postgres (`ANGELA_TEST_DATABASE_URL`, else the dev
 /// stack's `localhost:54322/postgres`) on a fresh workspace it deletes after; a
-/// database that cannot be reached skips it.
+/// database that cannot be reached, or has no angela schema, skips it.
 #[cfg(test)]
 mod db_tests {
     use std::future::Future;
@@ -1265,7 +1265,6 @@ mod db_tests {
     };
     use crate::reconcile::ReconcileModule;
 
-    const URL: &str = "postgres://postgres:postgres@localhost:54322/postgres?sslmode=disable";
     const POOL_UNIT: nest_rs::core::operation_log::Unit =
         nest_rs::core::unit!("features.tick", target: "features", kind: Internal);
 
@@ -1273,15 +1272,7 @@ mod db_tests {
     struct Harness;
 
     async fn boot() -> Option<TestApp> {
-        #[allow(
-            clippy::disallowed_methods,
-            reason = "the suite's own database override"
-        )]
-        let url = std::env::var("ANGELA_TEST_DATABASE_URL").unwrap_or_else(|_| URL.to_owned());
-        let Ok(db) = sea_orm::Database::connect(url.as_str()).await else {
-            eprintln!("skipped: no Postgres at the test database URL");
-            return None;
-        };
+        let db = crate::testkit::database().await?;
         let app = TestApp::builder()
             .module::<Harness>()
             .provide(db)

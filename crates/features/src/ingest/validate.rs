@@ -294,4 +294,219 @@ mod tests {
         assert_eq!(clean_release(Some(&json!(""))), None);
         assert_eq!(clean_release(Some(&json!(3))), None);
     }
+
+    #[test]
+    fn text_reads_scalars_as_js_string_would_and_nothing_else() {
+        assert_eq!(text(Some(&json!("x"))).as_deref(), Some("x"));
+        assert_eq!(text(Some(&json!(12))).as_deref(), Some("12"));
+        assert_eq!(text(Some(&json!(-1.5))).as_deref(), Some("-1.5"));
+        assert_eq!(text(Some(&json!(true))).as_deref(), Some("true"));
+        for absent in [json!(null), json!([1]), json!({"a": 1})] {
+            assert_eq!(text(Some(&absent)), None, "{absent}");
+        }
+        assert_eq!(text(None), None);
+    }
+
+    #[test]
+    fn truthiness_is_javascripts() {
+        for (v, truthy_) in [
+            (json!(""), false),
+            (json!("0"), true),
+            (json!(0), false),
+            (json!(0.0), false),
+            (json!(-1), true),
+            (json!(false), false),
+            (json!(true), true),
+            (json!(null), false),
+            (json!([]), true),
+            (json!({}), true),
+        ] {
+            assert_eq!(truthy(Some(&v)), truthy_, "{v}");
+        }
+        assert!(!truthy(None));
+    }
+
+    #[test]
+    fn the_amount_is_whole_minor_units_as_a_number_or_a_digit_string() {
+        let minor = |m: Value| {
+            let mut e = good();
+            e["amount"]["minor"] = m;
+            validate_event(&e, &Context::new()).map(|v| v.amount_minor)
+        };
+        assert_eq!(minor(json!("2000")).ok(), Some(2000));
+        assert_eq!(minor(json!("-007")).ok(), Some(-7));
+        assert_eq!(minor(json!(0)).ok(), Some(0));
+        assert_eq!(minor(json!(i64::MAX)).ok(), Some(i64::MAX));
+        for bad in [
+            json!("+5"),
+            json!("-"),
+            json!(""),
+            json!(" 5"),
+            json!("5e2"),
+            json!("1_000"),
+            json!("9223372036854775808"),
+            json!(1e3),
+            json!(true),
+            json!(null),
+            json!([5]),
+        ] {
+            let err = minor(bad.clone()).expect_err("refused");
+            assert_eq!(err.code(), "invalid_amount", "{bad}");
+        }
+        let mut e = good();
+        e.as_object_mut().map(|m| m.remove("amount"));
+        assert_eq!(code(e), "invalid_amount");
+    }
+
+    #[test]
+    fn a_refused_amount_quotes_what_was_received() {
+        let mut e = good();
+        e["amount"]["minor"] = json!("12.50");
+        let err = validate_event(&e, &Context::new()).unwrap_err();
+        assert_eq!(err.context()["received"], "12.50");
+        let mut e = good();
+        e["amount"]["minor"] = json!(null);
+        let err = validate_event(&e, &Context::new()).unwrap_err();
+        assert_eq!(err.context()["received"], Value::Null);
+    }
+
+    #[test]
+    fn the_anchor_is_the_idempotency_key_else_the_event_id_as_text() {
+        let anchor = |idem: Option<Value>, event_id: Option<Value>| {
+            let mut e = good();
+            let m = e.as_object_mut().expect("an object");
+            m.remove("event_id");
+            if let Some(v) = idem {
+                m.insert("idempotency_key".into(), v);
+            }
+            if let Some(v) = event_id {
+                m.insert("event_id".into(), v);
+            }
+            validate_event(&e, &Context::new()).map(|v| v.anchor)
+        };
+        assert_eq!(
+            anchor(Some(json!("k")), Some(json!("e"))).ok().as_deref(),
+            Some("k")
+        );
+        assert_eq!(
+            anchor(Some(json!(null)), Some(json!("e"))).ok().as_deref(),
+            Some("e")
+        );
+        assert_eq!(anchor(None, Some(json!(42))).ok().as_deref(), Some("42"));
+        // As the TS `??` read it: an empty key is present, and then refused.
+        assert_eq!(
+            anchor(Some(json!("")), Some(json!("e"))).map_err(|e| e.code()),
+            Err("missing_idempotency_key")
+        );
+        assert_eq!(
+            anchor(None, None).map_err(|e| e.code()),
+            Err("missing_idempotency_key")
+        );
+    }
+
+    #[test]
+    fn every_kind_is_accepted_on_either_side_and_nothing_else() {
+        for side in ["processor", "ledger"] {
+            for kind in KINDS {
+                let mut e = good();
+                e["side"] = json!(side);
+                e["event_type"] = json!(kind);
+                let v = validate_event(&e, &Context::new()).expect(kind);
+                assert_eq!(v.side.as_str(), side);
+                assert_eq!(v.event_type, kind);
+            }
+        }
+        for kind in ["Payment", "charge", "", "chargeback"] {
+            let mut e = good();
+            e["event_type"] = json!(kind);
+            let err = validate_event(&e, &Context::new()).unwrap_err();
+            assert_eq!(err.code(), "invalid_event_type");
+            assert_eq!(err.context()["allowed"], json!(KINDS));
+        }
+    }
+
+    #[test]
+    fn the_checks_run_in_the_documented_order() {
+        // An event wrong in every way is refused for its side first.
+        let e = json!({"side": "x", "event_type": "y"});
+        assert_eq!(code(e), "invalid_side");
+        let e = json!({"side": "ledger", "event_type": "y"});
+        assert_eq!(code(e), "invalid_event_type");
+        let e = json!({"side": "ledger", "event_type": "refund"});
+        assert_eq!(code(e), "missing_reference");
+        let e = json!({"side": "ledger", "event_type": "refund", "reference": "r"});
+        assert_eq!(code(e), "invalid_amount");
+        let e = json!({"side": "ledger", "event_type": "refund", "reference": "r",
+                       "amount": {"minor": 1}});
+        assert_eq!(code(e), "missing_currency");
+    }
+
+    #[test]
+    fn a_numeric_reference_and_an_explicit_source_are_kept() {
+        let mut e = good();
+        e["reference"] = json!(12345);
+        e["source"] = json!("adyen");
+        e["occurred_at"] = json!("2026-07-01T00:00:00Z");
+        let v = validate_event(&e, &Context::new()).unwrap();
+        assert_eq!(v.source, "adyen");
+        assert_eq!(v.occurred_at.as_deref(), Some("2026-07-01T00:00:00Z"));
+        let mut e = good();
+        e["reference"] = json!(0);
+        assert_eq!(
+            code(e),
+            "missing_reference",
+            "0 is falsy, as in the TS check"
+        );
+    }
+
+    #[test]
+    fn the_error_context_names_the_event_and_keeps_the_callers_fields() {
+        let mut e = good();
+        e["side"] = json!(7);
+        let err = validate_event(
+            &e,
+            &crate::ctx!("workspace_id" => "ws_1", "side" => "outer"),
+        )
+        .unwrap_err();
+        assert_eq!(err.context()["received"], 7);
+        assert_eq!(err.context()["side"], 7, "the event's own fields win");
+        assert_eq!(err.context()["workspace_id"], "ws_1");
+        assert_eq!(err.context()["event_type"], "payment");
+    }
+
+    #[test]
+    fn a_batch_must_be_an_object_holding_an_events_array() {
+        for raw in [
+            &b"[]"[..],
+            b"null",
+            b"{\"events\": null}",
+            b"{\"events\": \"x\"}",
+            b"{\"Events\": [1]}",
+        ] {
+            assert_eq!(
+                parse_batch(raw, 10).unwrap_err().code(),
+                "empty_batch",
+                "{raw:?}"
+            );
+        }
+        let at_max = parse_batch(br#"{"events":[1,2]}"#, 2).unwrap();
+        assert_eq!(at_max, [json!(1), json!(2)]);
+        let err = parse_batch(b"{\"events\":[1,2,3]}", 2).unwrap_err();
+        assert_eq!(err.context()["received"], 3);
+        assert_eq!(err.context()["max"], 2);
+        let err = parse_batch(b"\xff", 2).unwrap_err();
+        assert_eq!(err.context()["bytes"], 1);
+    }
+
+    #[test]
+    fn a_release_is_up_to_two_hundred_characters_on_one_line() {
+        assert!(clean_release(Some(&json!("é".repeat(200)))).is_some());
+        assert_eq!(clean_release(Some(&json!("é".repeat(201)))), None);
+        assert_eq!(clean_release(Some(&json!("v1\nv2"))), None);
+        assert_eq!(
+            clean_release(Some(&json!("git sha 1a2b3c"))).as_deref(),
+            Some("git sha 1a2b3c")
+        );
+        assert_eq!(clean_release(None), None);
+    }
 }

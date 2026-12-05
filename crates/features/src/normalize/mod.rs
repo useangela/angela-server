@@ -3,6 +3,9 @@
 
 pub mod stripe;
 
+#[cfg(test)]
+mod service_tests;
+
 use std::sync::Arc;
 
 use anyhow::Result;

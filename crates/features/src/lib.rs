@@ -20,3 +20,6 @@ pub mod normalize;
 pub mod reconcile;
 pub mod report;
 pub mod webhook;
+
+#[cfg(test)]
+mod testkit;

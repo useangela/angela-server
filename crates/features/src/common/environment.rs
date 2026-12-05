@@ -74,4 +74,42 @@ mod tests {
         );
         assert_eq!(resolve_environment(None, None), "production");
     }
+
+    #[test]
+    fn the_length_bound_counts_characters_not_bytes() {
+        assert!(clean_environment_str(&"é".repeat(64)).is_some());
+        assert!(clean_environment_str(&"é".repeat(65)).is_none());
+        assert!(clean_environment_str(&"x".repeat(64)).is_some());
+    }
+
+    #[test]
+    fn only_the_exact_word_none_is_refused() {
+        for bad in ["none", "NONE", " None "] {
+            assert_eq!(clean_environment_str(bad), None, "{bad:?}");
+        }
+        for ok in ["none-staging", "nonexistent", "n0ne"] {
+            assert_eq!(clean_environment_str(ok).as_deref(), Some(ok));
+        }
+    }
+
+    #[test]
+    fn labels_keep_punctuation_other_than_slash_and_whitespace() {
+        for ok in ["prod-eu.1", "feature_x", "PR#42", "café"] {
+            assert_eq!(clean_environment_str(ok).as_deref(), Some(ok));
+        }
+        for bad in ["a\tb", "a\nb", "eu/west", "a\u{a0}b"] {
+            assert_eq!(clean_environment_str(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_non_string_tag_falls_through_to_the_key() {
+        for tag in [json!(null), json!(true), json!({"env": "x"}), json!(["x"])] {
+            assert_eq!(resolve_environment(Some(&tag), Some("qa")), "qa", "{tag}");
+        }
+        assert_eq!(
+            resolve_environment(Some(&json!("none")), None),
+            "production"
+        );
+    }
 }

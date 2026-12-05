@@ -77,4 +77,75 @@ mod tests {
             "sub:ws:sub_1:2026-01-01T00:00:00.000Z"
         );
     }
+
+    #[test]
+    fn every_rule_has_its_own_key_space() {
+        let keys = [
+            dedupe_key::payment_missing_ledger("ws", "x"),
+            dedupe_key::missing_refund("ws", "x"),
+            dedupe_key::duplicate_ledger("ws", "payment", "x"),
+            dedupe_key::amount_mismatch("ws", "payment", "x"),
+            dedupe_key::currency_mismatch("ws", "payment", "x"),
+            dedupe_key::missing_dispute("ws", "x"),
+            dedupe_key::missing_subscription_charge("ws", "x", "2026-01-01"),
+        ];
+        let mut unique = keys.to_vec();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), keys.len(), "{keys:?}");
+        assert!(keys.iter().all(|k| k.contains(":ws:")));
+    }
+
+    #[test]
+    fn a_key_varies_with_the_workspace_and_the_kind_not_the_spelling() {
+        assert_ne!(
+            dedupe_key::amount_mismatch("ws_a", "payment", "ch_1"),
+            dedupe_key::amount_mismatch("ws_b", "payment", "ch_1")
+        );
+        assert_ne!(
+            dedupe_key::amount_mismatch("ws", "payment", "x_1"),
+            dedupe_key::amount_mismatch("ws", "refund", "x_1")
+        );
+        assert_eq!(
+            dedupe_key::missing_refund("ws", "RE_1\t"),
+            dedupe_key::missing_refund("ws", " re_1")
+        );
+        assert_eq!(
+            dedupe_key::currency_mismatch("w", "dispute", "DP_1"),
+            "ccy:w:dispute:dp_1"
+        );
+        assert_eq!(
+            dedupe_key::missing_dispute("w", "DP_1"),
+            "dsp:w:dispute:dp_1"
+        );
+    }
+
+    #[test]
+    fn severities_rank_money_lost_over_bookkeeping_noise() {
+        for (kind, severity) in [
+            (IncidentType::PaymentMissingLedger, IncidentSeverity::High),
+            (IncidentType::MissingRefund, IncidentSeverity::High),
+            (IncidentType::AmountMismatch, IncidentSeverity::High),
+            (IncidentType::MissingDispute, IncidentSeverity::High),
+            (
+                IncidentType::MissingSubscriptionCharge,
+                IncidentSeverity::High,
+            ),
+            (IncidentType::DuplicateLedger, IncidentSeverity::Medium),
+            (IncidentType::CurrencyMismatch, IncidentSeverity::Critical),
+        ] {
+            assert_eq!(severity_of(kind), severity, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn references_and_currencies_normalize_by_trim_and_lowercase_only() {
+        assert_eq!(norm_ref("  Ch_ABC-1 "), "ch_abc-1");
+        assert_eq!(
+            norm_ref("ch 1"),
+            "ch 1",
+            "inner spaces are part of the reference"
+        );
+        assert_eq!(norm_currency(" USD\n"), "usd");
+    }
 }

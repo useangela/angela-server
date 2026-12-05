@@ -409,4 +409,176 @@ mod tests {
         assert_eq!(e.context()["field"], "amount.minor");
         assert_eq!(e.context()["event_id"], "evt_9");
     }
+
+    #[test]
+    fn each_class_fixes_its_status_name_and_retry_decision() {
+        for (err, name, status, retryable) in [
+            (
+                AngelaError::validation("c", "m"),
+                "ValidationError",
+                400,
+                false,
+            ),
+            (AngelaError::auth("c", "m"), "AuthError", 401, false),
+            (
+                AngelaError::data_rejected("c", "m"),
+                "DataRejectedError",
+                422,
+                false,
+            ),
+            (
+                AngelaError::transient("c", "m"),
+                "TransientError",
+                503,
+                true,
+            ),
+            (AngelaError::internal("c", "m"), "InternalError", 500, true),
+        ] {
+            assert_eq!(err.status(), status, "{name}");
+            assert_eq!(err.retryable(), retryable, "{name}");
+            assert_eq!(err.to_json()["name"], name);
+            assert_eq!(err.to_json()["http_status"], status);
+            assert_eq!(err.body(None)["retryable"], retryable);
+        }
+    }
+
+    #[test]
+    fn only_a_validation_error_takes_another_client_status() {
+        for status in [413, 422, 400] {
+            assert_eq!(
+                AngelaError::validation("c", "m")
+                    .with_status(status)
+                    .status(),
+                status
+            );
+        }
+        // Nothing turns a client error into a server one, or reclassifies
+        // another class.
+        for status in [401, 404, 429, 500, 503] {
+            assert_eq!(
+                AngelaError::validation("c", "m")
+                    .with_status(status)
+                    .status(),
+                400
+            );
+        }
+        assert_eq!(AngelaError::auth("c", "m").with_status(413).status(), 401);
+        assert_eq!(
+            AngelaError::transient("c", "m").with_status(400).status(),
+            503
+        );
+        assert!(
+            AngelaError::transient("c", "m")
+                .with_status(400)
+                .retryable()
+        );
+    }
+
+    #[test]
+    fn the_wire_body_never_carries_context_or_cause() {
+        let e = AngelaError::data_rejected("check_violation", "rejected")
+            .with("pg_column", "amount_minor")
+            .caused_by("secret detail");
+        let body = e.body(None);
+        assert_eq!(
+            body,
+            json!({"error": "rejected", "code": "check_violation", "retryable": false})
+        );
+        assert!(!body.to_string().contains("secret detail"));
+        assert_eq!(
+            e.to_json()["cause"],
+            "secret detail",
+            "the log line keeps it"
+        );
+    }
+
+    #[test]
+    fn a_log_line_without_a_cause_has_no_cause_key() {
+        let e = AngelaError::internal("internal_error", "x");
+        assert!(e.to_json().get("cause").is_none());
+    }
+
+    #[test]
+    fn an_unknown_enum_value_names_the_enum_and_the_value() {
+        let e = AngelaError::invalid_enum(
+            "financial_event_status",
+            "chargeback_lost",
+            &crate::ctx!("event_id" => "evt_1"),
+        );
+        assert_eq!(
+            (e.code(), e.status(), e.retryable()),
+            ("invalid_enum_value", 422, false)
+        );
+        assert_eq!(
+            e.message(),
+            "database rejected value for enum financial_event_status"
+        );
+        assert_eq!(e.context()["pg_code"], "22P02");
+        assert_eq!(e.context()["pg_enum"], "financial_event_status");
+        assert_eq!(e.context()["rejected_value"], "chargeback_lost");
+        assert_eq!(e.context()["event_id"], "evt_1");
+        assert_eq!(
+            e.to_json()["cause"],
+            "invalid input value for enum financial_event_status: \"chargeback_lost\""
+        );
+    }
+
+    #[test]
+    fn an_unreadable_timestamp_is_the_rejection_postgres_would_give() {
+        let e = AngelaError::invalid_timestamp("occurred_at", "soon", &Context::new());
+        assert_eq!((e.code(), e.status()), ("invalid_field_value", 422));
+        assert_eq!(
+            e.message(),
+            "invalid input syntax for type timestamp with time zone: \"soon\""
+        );
+        assert_eq!(e.context()["pg_code"], "22007");
+        assert_eq!(e.context()["pg_column"], "occurred_at");
+    }
+
+    #[test]
+    fn a_known_error_survives_anyhow_unchanged() {
+        let original = AngelaError::validation("batch_too_large", "too many")
+            .with_status(413)
+            .with("max", 1000_i64);
+        let back = AngelaError::from_any(&anyhow::Error::new(original.clone()));
+        assert_eq!(back.code(), "batch_too_large");
+        assert_eq!(back.status(), 413);
+        assert_eq!(back.context()["max"], 1000);
+    }
+
+    #[test]
+    fn an_unsettled_savepoint_is_transient() {
+        let e = AngelaError::from(nest_rs::database::AtomicError::Escaped);
+        assert_eq!(
+            (e.code(), e.status(), e.retryable()),
+            ("db_error", 503, true)
+        );
+    }
+
+    #[test]
+    fn ctx_leaves_out_none_and_null() {
+        let none: Option<String> = None;
+        let c = crate::ctx!(
+            "a" => "x",
+            "b" => none,
+            "c" => Value::Null,
+            "d" => Some("y".to_owned()),
+            "e" => 7_i64,
+            "f" => 3_usize,
+            "g" => uuid::Uuid::nil(),
+        );
+        assert_eq!(
+            Value::Object(c),
+            json!({"a": "x", "d": "y", "e": 7, "f": 3,
+                   "g": "00000000-0000-0000-0000-000000000000"})
+        );
+    }
+
+    #[test]
+    fn the_display_is_the_stable_message() {
+        let e = AngelaError::auth("invalid_api_key", "invalid or revoked API key")
+            .with("key_prefix", "ag_sk_live_ABCDEFG");
+        assert_eq!(e.to_string(), "invalid or revoked API key");
+        assert_eq!(e.class(), Class::Auth);
+    }
 }

@@ -89,4 +89,93 @@ mod tests {
         assert_eq!(minor_to_display(-5, "kwd"), "-0.005");
         assert_eq!(display_amount(1999, "usd"), "19.99 USD");
     }
+
+    #[test]
+    fn exponents_follow_iso_4217_whatever_the_case_or_padding() {
+        for (currency, exp) in [
+            ("usd", 2),
+            ("EUR", 2),
+            (" jpy ", 0),
+            ("KRW", 0),
+            ("xof", 0),
+            ("kwd", 3),
+            ("BHD", 3),
+            ("tnd", 3),
+            ("zzz", 2),
+            ("", 2),
+        ] {
+            assert_eq!(currency_exponent(currency), exp, "{currency:?}");
+        }
+    }
+
+    #[test]
+    fn amounts_round_half_away_from_zero_on_both_sides() {
+        for (amount, currency, minor) in [
+            ("0.005", "usd", 1),
+            ("-0.005", "usd", -1),
+            ("0.0049", "usd", 0),
+            ("2.5", "jpy", 3),
+            ("-2.5", "jpy", -3),
+            ("0.0005", "kwd", 1),
+            ("1,234,567.891", "usd", 123_456_789),
+            (" 12.00 ", "usd", 1200),
+            ("1 000", "usd", 100_000),
+            ("0", "usd", 0),
+            ("-0.00", "usd", 0),
+        ] {
+            assert_eq!(
+                amount_to_minor(amount, currency).unwrap(),
+                minor,
+                "{amount} {currency}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_not_a_finite_amount_in_range_is_refused_with_context() {
+        for amount in [
+            "",
+            " ",
+            "1.2.3",
+            "$5",
+            "five",
+            "1e400",
+            "92233720368547758.08",
+        ] {
+            let e = amount_to_minor(amount, "usd").unwrap_err();
+            assert_eq!(
+                (e.code(), e.status()),
+                ("invalid_amount", 400),
+                "{amount:?}"
+            );
+            assert_eq!(e.context()["received"], amount);
+            assert_eq!(e.context()["currency"], "usd");
+            assert_eq!(e.context()["field"], "amount");
+        }
+    }
+
+    #[test]
+    fn display_and_parse_round_trip_in_every_exponent() {
+        for currency in ["usd", "jpy", "kwd"] {
+            for minor in [0_i64, 1, -1, 9, 10, 99, 100, 12_345, -12_345, 1_000_000_007] {
+                let shown = minor_to_display(minor, currency);
+                assert_eq!(
+                    amount_to_minor(&shown, currency).unwrap(),
+                    minor,
+                    "{minor} {currency} shown as {shown}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn display_pads_small_and_negative_amounts() {
+        assert_eq!(minor_to_display(5, "usd"), "0.05");
+        assert_eq!(minor_to_display(-5, "usd"), "-0.05");
+        assert_eq!(minor_to_display(0, "usd"), "0.00");
+        assert_eq!(minor_to_display(0, "jpy"), "0");
+        assert_eq!(minor_to_display(1, "bhd"), "0.001");
+        assert_eq!(display_amount(-123_456, "eur"), "-1234.56 EUR");
+        assert_eq!(display_amount(500, "Jpy"), "500 JPY");
+    }
 }

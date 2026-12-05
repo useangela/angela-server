@@ -736,4 +736,542 @@ mod tests {
         let r = run_with(&[charged], &[lg("l1", "ch_1", 9000)], net, &[]);
         assert_eq!(kinds(&r), [IncidentType::AmountMismatch]);
     }
+
+    // ------------------------------------------------ amount policy, as a table
+
+    fn policy(tolerance_bps: f64, tolerance_min_minor: i64, fee_net: bool) -> AmountPolicy {
+        AmountPolicy {
+            tolerance_bps,
+            tolerance_min_minor,
+            fee_net,
+        }
+    }
+
+    fn reconcile_amounts(
+        event: i64,
+        fee: Option<i64>,
+        ledger: i64,
+        p: AmountPolicy,
+    ) -> (MatchReason, i64) {
+        let mut e = ev("e", "ch", event);
+        e.fee_minor = fee;
+        amounts_reconcile(&e, &lg("l", "ch", ledger), &p)
+    }
+
+    #[test]
+    fn the_amount_policy_table() {
+        use MatchReason::{Exact, FeeNet, Mismatch, Tolerance};
+        let exact = AmountPolicy::default();
+        for (event, fee, ledger, p, expected) in [
+            // Exact equality needs no policy and reports no residual.
+            (10_000, None, 10_000, exact, (Exact, 0)),
+            (10_000, Some(300), 10_000, policy(0.0, 0, true), (Exact, 0)),
+            (-500, None, -500, exact, (Exact, 0)),
+            // The default is exact: one unit either way is a mismatch.
+            (10_000, None, 9_999, exact, (Mismatch, 1)),
+            (9_999, None, 10_000, exact, (Mismatch, -1)),
+            // Fee-net: gross − fee == ledger, and only exactly.
+            (10_000, Some(320), 9_680, policy(0.0, 0, true), (FeeNet, 0)),
+            (
+                10_000,
+                Some(320),
+                9_681,
+                policy(0.0, 0, true),
+                (Mismatch, 319),
+            ),
+            (10_000, Some(320), 9_680, exact, (Mismatch, 320)),
+            (10_000, None, 9_680, policy(0.0, 0, true), (Mismatch, 320)),
+            // bps of the larger side: 10 bps of 10 000 is 10.
+            (10_000, None, 9_990, policy(10.0, 0, false), (Tolerance, 10)),
+            (
+                9_990,
+                None,
+                10_000,
+                policy(10.0, 0, false),
+                (Tolerance, -10),
+            ),
+            (10_000, None, 9_989, policy(10.0, 0, false), (Mismatch, 11)),
+            // Rounded as the TS engine rounded: 5 bps of 9 999 is 4.9995 → 5.
+            (9_999, None, 9_994, policy(5.0, 0, false), (Tolerance, 5)),
+            // The floor and the bps, whichever is larger.
+            (100, None, 97, policy(10.0, 3, false), (Tolerance, 3)),
+            (100, None, 96, policy(10.0, 3, false), (Mismatch, 4)),
+            (
+                1_000_000,
+                None,
+                999_000,
+                policy(10.0, 3, false),
+                (Tolerance, 1_000),
+            ),
+            // Negative amounts are sized by magnitude.
+            (
+                -10_000,
+                None,
+                -9_990,
+                policy(10.0, 0, false),
+                (Tolerance, -10),
+            ),
+            // Fee-net is tried before tolerance, and wins when both would.
+            (10_000, Some(5), 9_995, policy(10.0, 0, true), (FeeNet, 0)),
+        ] {
+            assert_eq!(
+                reconcile_amounts(event, fee, ledger, p),
+                expected,
+                "event {event} fee {fee:?} ledger {ledger} {p:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn with_no_relaxation_only_equal_amounts_ever_match() {
+        for event in (-3..=3).map(|i| i * 777) {
+            for ledger in (-3..=3).map(|i| i * 777) {
+                let (reason, delta) =
+                    reconcile_amounts(event, Some(1), ledger, AmountPolicy::default());
+                assert_eq!(
+                    reason == MatchReason::Exact,
+                    event == ledger,
+                    "{event} vs {ledger}"
+                );
+                assert_eq!(
+                    delta,
+                    event - ledger,
+                    "the residual is signed stripe − ledger"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_tolerance_is_symmetric_in_which_side_is_larger() {
+        let p = policy(25.0, 2, false);
+        for (a, b) in [(10_000, 9_975), (10_000, 9_974), (50, 48), (50, 47), (1, 0)] {
+            let (forward, d1) = reconcile_amounts(a, None, b, p);
+            let (backward, d2) = reconcile_amounts(b, None, a, p);
+            assert_eq!(forward, backward, "{a} vs {b}");
+            assert_eq!(d1, -d2);
+        }
+    }
+
+    /// A ledger booked net of fees and off by a cent of rounding is not
+    /// matched: fee-net is exact, and the tolerance is measured against the
+    /// gross, so the two relaxations do not compose.
+    #[test]
+    fn fee_net_and_tolerance_do_not_compose() {
+        let (reason, delta) = reconcile_amounts(10_000, Some(320), 9_679, policy(0.0, 1, true));
+        assert_eq!((reason, delta), (MatchReason::Mismatch, 321));
+    }
+
+    // ------------------------------------------------------- the timing guards
+
+    fn at(external_id: &str, occurred: &str) -> Event {
+        let mut e = ev(external_id, external_id, 1000);
+        e.occurred_at = t(occurred);
+        e
+    }
+
+    #[test]
+    fn the_grace_period_is_measured_from_now_and_its_edge_is_flagged() {
+        // now 2026-07-12T09:00Z, grace 26h ⇒ cutoff 2026-07-11T07:00Z; the
+        // ledger covers past it, so the watermark holds nothing back.
+        let mut covering = lg("l", "ch_other", 1);
+        covering.occurred_at = t("2026-07-12T08:00:00Z");
+        let ledger = [covering];
+        let on_edge = run(&[at("ch_edge", "2026-07-11T07:00:00Z")], &ledger);
+        assert_eq!(kinds(&on_edge), [IncidentType::PaymentMissingLedger]);
+        let inside = run(&[at("ch_in", "2026-07-11T07:00:01Z")], &ledger);
+        assert!(inside.incidents.is_empty());
+        assert!(
+            inside.incident_event_ids.is_empty() && inside.clean_event_ids.is_empty(),
+            "a suppressed event is neither clean nor an incident: it waits"
+        );
+    }
+
+    #[test]
+    fn the_ledger_watermark_holds_back_events_newer_than_the_ledger_covers() {
+        let mut old_ledger = lg("l", "ch_other", 1);
+        old_ledger.occurred_at = t("2026-07-05T00:00:00Z");
+        let newer = run(
+            &[at("ch_new", "2026-07-06T00:00:00Z")],
+            &[old_ledger.clone()],
+        );
+        assert!(
+            newer.incidents.is_empty(),
+            "the ledger has not reached that day yet"
+        );
+        let covered = run(
+            &[at("ch_old", "2026-07-05T00:00:00Z")],
+            &[old_ledger.clone()],
+        );
+        assert_eq!(kinds(&covered), [IncidentType::PaymentMissingLedger]);
+        // Any ledger row moves the watermark, whatever its type.
+        let mut refund_row = lg("l2", "re_x", 1);
+        refund_row.entry_type = LedgerEntryType::Refund;
+        refund_row.occurred_at = t("2026-07-07T00:00:00Z");
+        let moved = run(
+            &[at("ch_new", "2026-07-06T00:00:00Z")],
+            &[old_ledger, refund_row],
+        );
+        assert_eq!(kinds(&moved), [IncidentType::PaymentMissingLedger]);
+    }
+
+    #[test]
+    fn a_matched_event_is_judged_whatever_its_age() {
+        let mut fresh = ev("e1", "ch_1", 1000);
+        fresh.occurred_at = t("2026-07-12T08:59:00Z");
+        let r = run(&[fresh], &[lg("l1", "ch_1", 900)]);
+        assert_eq!(
+            kinds(&r),
+            [IncidentType::AmountMismatch],
+            "the guards hold back only the missing rules"
+        );
+    }
+
+    // ------------------------------------------------- matching and the rules
+
+    #[test]
+    fn references_match_trimmed_and_case_insensitively_and_currencies_too() {
+        let mut e = ev("e1", "CH_Mixed", 1000);
+        e.currency = "USD".into();
+        let mut l = lg("l1", "  ch_mixed ", 1000);
+        l.currency = " usd".into();
+        let r = run(&[e], &[l]);
+        assert!(r.incidents.is_empty(), "{:?}", kinds(&r));
+        assert_eq!(r.clean_event_ids, [id("e1")]);
+    }
+
+    #[test]
+    fn a_ledger_row_of_another_type_does_not_satisfy_a_payment() {
+        let mut refund_row = lg("l1", "ch_1", 1000);
+        refund_row.entry_type = LedgerEntryType::Refund;
+        let r = run(&[ev("e1", "ch_1", 1000)], &[refund_row]);
+        assert_eq!(kinds(&r), [IncidentType::PaymentMissingLedger]);
+    }
+
+    #[test]
+    fn a_settled_refund_with_no_ledger_refund_is_missing_and_names_its_charge() {
+        let mut refund = ev("e1", "re_1", 700);
+        refund.event_type = Kind::Refund;
+        refund.parent_external_id = Some("ch_1".into());
+        let r = run(&[refund.clone()], &[lg("l1", "ch_1", 1000)]);
+        assert_eq!(kinds(&r), [IncidentType::MissingRefund]);
+        let i = &r.incidents[0];
+        assert_eq!(i.dedupe_key, format!("mr:{WS}:refund:re_1"));
+        assert_eq!(i.evidence["stripe"]["refunded_charge"], "ch_1");
+        assert_eq!(i.severity, IncidentSeverity::High);
+        for status in [Status::Pending, Status::Failed, Status::Canceled] {
+            refund.status = status;
+            assert!(
+                run(&[refund.clone()], &[lg("l1", "ch_1", 1000)])
+                    .incidents
+                    .is_empty(),
+                "{status:?} moved no money"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refunded_charge_is_still_settled_money_that_must_be_booked() {
+        for status in [Status::Refunded, Status::PartiallyRefunded] {
+            let mut e = ev("e1", "ch_1", 1000);
+            e.status = status;
+            assert_eq!(
+                kinds(&run(&[e], &[lg("l1", "ch_other", 1)])),
+                [IncidentType::PaymentMissingLedger],
+                "{status:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_settled_table() {
+        for (kind, status, settled) in [
+            (Kind::Payment, Status::Succeeded, true),
+            (Kind::Payment, Status::Refunded, true),
+            (Kind::Payment, Status::PartiallyRefunded, true),
+            (Kind::Payment, Status::Pending, false),
+            (Kind::Payment, Status::Failed, false),
+            (Kind::Payment, Status::Canceled, false),
+            (Kind::Refund, Status::Succeeded, true),
+            (Kind::Refund, Status::Pending, false),
+            (Kind::Dispute, Status::Lost, true),
+            (Kind::Dispute, Status::Won, false),
+            (Kind::Dispute, Status::UnderReview, false),
+            (Kind::Dispute, Status::NeedsResponse, false),
+        ] {
+            let mut e = ev("e", "x", 1);
+            e.event_type = kind;
+            e.status = status;
+            assert_eq!(is_settled(&e), settled, "{kind:?} {status:?}");
+        }
+    }
+
+    #[test]
+    fn a_currency_mismatch_outranks_the_amount_and_says_both_currencies() {
+        let mut e = ev("e1", "ch_1", 1000);
+        e.currency = "eur".into();
+        let r = run(&[e], &[lg("l1", "ch_1", 5)]);
+        assert_eq!(kinds(&r), [IncidentType::CurrencyMismatch]);
+        assert_eq!(
+            r.incidents[0].evidence["message"],
+            "Currency differs for ch_1: Stripe EUR vs ledger USD."
+        );
+        assert_eq!(r.incident_event_ids, [id("e1")]);
+        assert_eq!(r.incidents[0].ledger_entry_id, Some(id("l1")));
+    }
+
+    #[test]
+    fn evidence_carries_both_sides_the_delta_and_the_policy() {
+        let p = policy(5.0, 2, true);
+        let r = run_with(
+            &[ev("e1", "ch_1", 10_000)],
+            &[lg("l1", "ch_1", 9_000)],
+            p,
+            &[],
+        );
+        let e = &r.incidents[0].evidence;
+        assert_eq!(e["rule"], "amount_mismatch");
+        assert_eq!(e["delta_minor"], 1000);
+        assert_eq!(e["stripe"]["amount_minor"], 10_000);
+        assert_eq!(e["stripe"]["occurred_at"], "2026-07-08T10:00:00+00:00");
+        assert_eq!(e["ledger"]["amount_minor"], 9_000);
+        assert_eq!(e["ledger"]["source_row_num"], 1);
+        assert_eq!(
+            e["match_policy"],
+            serde_json::json!({"toleranceBps": 5.0, "toleranceMinMinor": 2, "feeNet": true})
+        );
+        assert_eq!(
+            e["message"],
+            "Amount differs for ch_1: Stripe 100.00 USD vs ledger 90.00 USD."
+        );
+    }
+
+    #[test]
+    fn a_missing_payment_says_its_amount_in_its_currency() {
+        let mut e = ev("e1", "ch_1", 1500);
+        e.currency = "jpy".into();
+        let r = run(&[e], &[lg("l1", "ch_other", 1)]);
+        assert_eq!(
+            r.incidents[0].evidence["message"],
+            "Stripe payment ch_1 (1500 JPY) has no ledger entry."
+        );
+        assert_eq!(r.incidents[0].evidence["ledger"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn duplicates_are_per_type_and_normalized_reference_and_list_every_row() {
+        let mut refund_row = lg("l3", "ch_d", 50);
+        refund_row.entry_type = LedgerEntryType::Refund;
+        let r = run(
+            &[],
+            &[
+                lg("l1", "CH_D", 50),
+                lg("l2", "ch_d ", 50),
+                refund_row,
+                lg("l4", "ch_e", 1),
+            ],
+        );
+        assert_eq!(kinds(&r), [IncidentType::DuplicateLedger]);
+        let i = &r.incidents[0];
+        assert_eq!(i.dedupe_key, format!("dup:{WS}:payment:ch_d"));
+        assert_eq!(i.evidence["count"], 2);
+        assert_eq!(i.subject_external_id, "CH_D", "the first row as written");
+        assert_eq!(i.ledger_entry_id, Some(id("l1")));
+        assert_eq!(
+            i.evidence["ledger_entry_ids"],
+            serde_json::json!([id("l1"), id("l2")])
+        );
+        assert_eq!(i.financial_event_id, None);
+    }
+
+    #[test]
+    fn a_duplicated_ledger_row_still_reconciles_its_event_against_the_first_row() {
+        let r = run(
+            &[ev("e1", "ch_1", 1000)],
+            &[lg("l1", "ch_1", 1000), lg("l2", "ch_1", 999)],
+        );
+        assert_eq!(kinds(&r), [IncidentType::DuplicateLedger]);
+        assert_eq!(r.clean_event_ids, [id("e1")]);
+    }
+
+    #[test]
+    fn every_settled_event_with_a_ledger_row_is_exactly_one_of_clean_or_incident() {
+        let mut events = Vec::new();
+        let mut ledgers = Vec::new();
+        for i in 0..40_i64 {
+            let name = format!("ch_{i}");
+            let mut e = ev(&format!("e{i}"), &name, 1000 + i);
+            if i % 7 == 0 {
+                e.currency = "eur".into();
+            }
+            events.push(e);
+            ledgers.push(lg(&format!("l{i}"), &name, 1000 + i - (i % 3)));
+        }
+        let r = run_with(&events, &ledgers, policy(0.0, 1, false), &[]);
+        for e in &events {
+            let clean = r.clean_event_ids.contains(&e.id);
+            let flagged = r.incident_event_ids.contains(&e.id);
+            assert!(
+                clean ^ flagged,
+                "{} is clean={clean} flagged={flagged}",
+                e.external_id
+            );
+        }
+        // Off by 2 with a floor of 1 is the only amount mismatch.
+        let amount = r
+            .incidents
+            .iter()
+            .filter(|i| i.kind == IncidentType::AmountMismatch)
+            .count();
+        let expected = (0..40_i64).filter(|i| i % 7 != 0 && i % 3 == 2).count();
+        assert_eq!(amount, expected);
+    }
+
+    #[test]
+    fn dedupe_keys_ignore_input_order_amounts_and_run_time() {
+        let events = [
+            ev("e1", "ch_amt", 10_000),
+            ev("e2", "ch_missing", 5),
+            ev("e3", "ch_ok", 7),
+        ];
+        let ledgers = [
+            lg("l1", "ch_amt", 9_000),
+            lg("l2", "ch_ok", 7),
+            lg("l3", "ch_ok", 7),
+        ];
+        let keys = |r: &EngineResult| {
+            let mut k: Vec<String> = r.incidents.iter().map(|i| i.dedupe_key.clone()).collect();
+            k.sort();
+            k
+        };
+        let forward = run(&events, &ledgers);
+        let mut rev_events = events.clone();
+        rev_events.reverse();
+        let mut rev_ledgers = ledgers.clone();
+        rev_ledgers.reverse();
+        assert_eq!(keys(&forward), keys(&run(&rev_events, &rev_ledgers)));
+
+        let mut drifted = events.clone();
+        drifted[0].amount_minor = 12_345;
+        let later = reconcile(
+            &drifted,
+            &ledgers,
+            &EngineOptions {
+                workspace_id: WS,
+                now: t("2026-07-20T09:00:00Z"),
+                grace_period: TimeDelta::hours(26),
+                amount_policy: AmountPolicy::default(),
+                subscriptions: &[],
+            },
+        );
+        assert_eq!(
+            keys(&forward),
+            keys(&later),
+            "one problem, one key, every run"
+        );
+        assert_eq!(
+            keys(&forward),
+            [
+                format!("amt:{WS}:payment:ch_amt"),
+                format!("dup:{WS}:payment:ch_ok"),
+                format!("ml:{WS}:payment:ch_missing"),
+            ]
+        );
+    }
+
+    #[test]
+    fn two_workspaces_never_share_a_dedupe_key() {
+        let events = [ev("e1", "ch_1", 1)];
+        let ledgers = [lg("l1", "ch_other", 1)];
+        let other = reconcile(
+            &events,
+            &ledgers,
+            &EngineOptions {
+                workspace_id: "00000000-0000-0000-0000-000000000002",
+                now: t("2026-07-12T09:00:00Z"),
+                grace_period: TimeDelta::hours(26),
+                amount_policy: AmountPolicy::default(),
+                subscriptions: &[],
+            },
+        );
+        assert_ne!(
+            run(&events, &ledgers).incidents[0].dedupe_key,
+            other.incidents[0].dedupe_key
+        );
+    }
+
+    // ------------------------------------------------------- subscriptions
+
+    #[test]
+    fn a_past_due_subscription_is_still_owed_its_charge() {
+        let mut s = sub("sub_1");
+        s.status = "past_due".into();
+        let r = run_with(&[], &[], AmountPolicy::default(), &[s]);
+        assert_eq!(kinds(&r), [IncidentType::MissingSubscriptionCharge]);
+        assert!(
+            r.incidents[0].evidence["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("(20.00 USD/month) is past_due")),
+            "{}",
+            r.incidents[0].evidence["message"]
+        );
+    }
+
+    #[test]
+    fn only_a_settled_payment_of_that_subscription_excuses_the_period() {
+        let excused = |charge: Event| {
+            run_with(&[charge], &[], AmountPolicy::default(), &[sub("sub_1")])
+                .incidents
+                .is_empty()
+        };
+        let mut charge = ev("e1", "ch_1", 2000);
+        charge.subscription_id = Some("sub_1".into());
+        charge.occurred_at = t("2026-06-20T00:00:00Z");
+        assert!(excused(charge.clone()));
+
+        let mut pending = charge.clone();
+        pending.status = Status::Pending;
+        assert!(!excused(pending), "a pending charge collected nothing");
+        let mut other_sub = charge.clone();
+        other_sub.subscription_id = Some("sub_2".into());
+        assert!(!excused(other_sub));
+        let mut refund = charge.clone();
+        refund.event_type = Kind::Refund;
+        assert!(!excused(refund), "a refund is not a charge");
+        let mut on_start = charge;
+        on_start.occurred_at = t("2026-06-10T00:00:00Z");
+        assert!(excused(on_start), "the period's first instant counts");
+    }
+
+    #[test]
+    fn a_subscription_without_a_period_end_or_start_is_judged_by_what_it_has() {
+        let mut no_end = sub("sub_1");
+        no_end.current_period_end = None;
+        assert!(
+            run_with(&[], &[], AmountPolicy::default(), &[no_end])
+                .incidents
+                .is_empty()
+        );
+
+        let mut no_start = sub("sub_1");
+        no_start.current_period_start = None;
+        let mut ancient = ev("e1", "ch_1", 2000);
+        ancient.subscription_id = Some("sub_1".into());
+        ancient.occurred_at = t("2020-01-01T00:00:00Z");
+        assert!(
+            run_with(&[ancient], &[], AmountPolicy::default(), &[no_start])
+                .incidents
+                .is_empty(),
+            "with no start, any settled charge counts"
+        );
+    }
+
+    #[test]
+    fn the_iso_form_is_postgres_text() {
+        assert_eq!(iso(&t("2026-07-12T14:00:00Z")), "2026-07-12T14:00:00+00:00");
+        assert_eq!(
+            iso(&t("2026-07-12T14:00:00.5+02:00")),
+            "2026-07-12T14:00:00.500+02:00"
+        );
+    }
 }
