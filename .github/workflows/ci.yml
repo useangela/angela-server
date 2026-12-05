@@ -1,0 +1,281 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: short
+  RUST_VERSION: "1.100"
+  DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+  AWS_ENDPOINT: http://localhost:9324
+
+jobs:
+  # ---------------------------------------------------------------------------
+  lint:
+    name: fmt + clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  # ---------------------------------------------------------------------------
+  test:
+    name: tests (unit + Postgres + S3/SQS)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      aws:
+        image: motoserver/moto:5.2.6
+        ports: ["9324:5000"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: debug
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Schema
+        run: .github/ci/db-setup.sh "$DATABASE_URL"
+      - name: AWS emulator (queues, bucket, notification)
+        run: |
+          pip install --quiet boto3
+          python scripts/local-aws.py "$AWS_ENDPOINT" angela-ledgers
+      - name: Tests
+        env:
+          ANGELA_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+          ANGELA_TEST_AWS_ENDPOINT: ${{ env.AWS_ENDPOINT }}
+        run: cargo nextest run --workspace --locked --no-fail-fast --profile ci
+      - name: Doctests
+        run: cargo test --workspace --locked --doc
+      - name: Test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit
+          path: target/nextest/ci/junit.xml
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # Both binaries booted against real Postgres + the AWS emulator, driven over
+  # HTTP and S3 by scripts/smoke.py: the deploy shape, minus the containers.
+  e2e:
+    name: end-to-end (api + worker)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      aws:
+        image: motoserver/moto:5.2.6
+        ports: ["9324:5000"]
+    env:
+      NESTRS_ENV_PREFIX: ANGELA
+      ANGELA_ENV: development
+      RUST_LOG: info
+      ANGELA_SEAORM__URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      ANGELA_SQS__ENDPOINT: http://localhost:9324
+      ANGELA_SQS__REGION: us-east-1
+      ANGELA_SQS__ACCESS_KEY_ID: test
+      ANGELA_SQS__SECRET_ACCESS_KEY: test
+      ANGELA_STORAGE__URL: s3://angela-ledgers
+      ANGELA_STORAGE__ENDPOINT: http://localhost:9324
+      ANGELA_STORAGE__REGION: us-east-1
+      ANGELA_STORAGE__FORCE_PATH_STYLE: "true"
+      ANGELA_STORAGE__ACCESS_KEY: test
+      ANGELA_STORAGE__SECRET_KEY: test
+      ANGELA_APP__WORKSPACE_ID: 00000000-0000-0000-0000-000000000001
+      ANGELA_APP__STRIPE_WEBHOOK_SECRET: whsec_smoke
+      ANGELA_APP__WEBHOOK_SKIP_SIGNATURE: "false"
+      ANGELA_APP__REPORT_FROM: angela <reports@angela.test>
+      ANGELA_APP__REPORT_OUT_DIR: out
+      ANGELA_HTTP__CORS_ORIGINS: "*"
+      ANGELA_HTTP__CORS_METHODS: POST,OPTIONS
+      ANGELA_HTTP__CORS_HEADERS: authorization,content-type,x-request-id,traceparent
+      ANGELA_HTTP__CORS_EXPOSED_HEADERS: x-request-id
+      ANGELA_HTTP__MAX_BODY_BYTES: "6291456"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: debug
+          save-if: false
+      - run: cargo build --locked -p api -p worker
+      - name: Schema + AWS emulator
+        run: |
+          .github/ci/db-setup.sh "$DATABASE_URL"
+          pip install --quiet boto3
+          python scripts/local-aws.py "$AWS_ENDPOINT" angela-ledgers
+      - name: Boot api (:8080) and worker (:8081)
+        run: |
+          mkdir -p logs out
+          ANGELA_HTTP__PORT=8080 nohup target/debug/api    > logs/api.log 2>&1 &
+          ANGELA_HTTP__PORT=8081 nohup target/debug/worker > logs/worker.log 2>&1 &
+          for port in 8080 8081; do
+            for _ in $(seq 60); do
+              curl -fsS "localhost:$port/health/ready" >/dev/null 2>&1 && break
+              sleep 1
+            done
+            curl -fsS "localhost:$port/health/ready" | jq -c .
+          done
+      - name: Smoke (ingest, webhooks, normalize, S3 ledger import)
+        run: python scripts/smoke.py http://localhost:8080 "$DATABASE_URL" "$AWS_ENDPOINT"
+      - name: CORS preflight
+        run: |
+          headers=$(curl -fsS -o /dev/null -D - -X OPTIONS localhost:8080/v1/client-events \
+            -H "Origin: https://shop.example" -H "Access-Control-Request-Method: POST" \
+            -H "Access-Control-Request-Headers: authorization,content-type")
+          echo "$headers"
+          echo "$headers" | grep -qi "^access-control-allow-origin: https://shop.example"
+          echo "$headers" | grep -qi "^access-control-allow-headers:.*authorization"
+      - name: One-shot commands
+        run: |
+          target/debug/worker reconcile-once
+          target/debug/worker reconcile-once 00000000-0000-0000-0000-000000000001 test "ci-${{ github.run_id }}"
+          target/debug/worker report-once 00000000-0000-0000-0000-000000000001
+      - name: No errors logged
+        run: |
+          ! grep -E '\bERROR\b' logs/api.log logs/worker.log
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: |
+            logs/
+            out/
+
+  # ---------------------------------------------------------------------------
+  # The real images, through the real docker-compose.yml (plus a Postgres the
+  # dev laptop gets from the Supabase CLI).
+  containers:
+    name: images + compose
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE: docker compose -f docker-compose.yml -f .github/ci/compose.ci.yml
+      PG: postgres://postgres:postgres@localhost:54322/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the api image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: api
+          tags: angela-api:ci
+          load: true
+          cache-from: type=gha,scope=images
+          cache-to: type=gha,scope=images,mode=max
+      - name: Build the worker image (same build stage, from cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: worker
+          tags: angela-worker:ci
+          load: true
+          cache-from: type=gha,scope=images
+      - name: Image sizes
+        run: docker image ls 'angela-*'
+      - name: Compose up
+        run: |
+          cp .env.example .env
+          $COMPOSE up -d --wait db
+          .github/ci/db-setup.sh "$PG"
+          $COMPOSE up -d --no-build --wait api worker
+      - name: Smoke against the containers
+        run: |
+          pip install --quiet boto3
+          curl -fsS localhost:8080/health/ready | jq -c .
+          curl -fsS localhost:8081/health/ready | jq -c .
+          python scripts/smoke.py http://localhost:8080 "$PG" http://localhost:9324
+      - name: One-shot commands in the worker image
+        run: |
+          $COMPOSE run --rm --no-deps worker reconcile-once
+          $COMPOSE run --rm --no-deps worker report-once
+      - name: Logs
+        if: always()
+        run: $COMPOSE logs --no-color
+
+  # ---------------------------------------------------------------------------
+  web:
+    name: dashboard (typecheck + build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r typecheck
+      - name: Dev scripts load
+        working-directory: apps/web
+        run: |
+          pnpm exec tsx scripts/gen-key.mts 2>&1 | grep -q usage
+      - name: next build
+        working-directory: apps/web
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci
+          SUPABASE_URL: http://localhost:54321
+          SUPABASE_SECRET_KEY: sb_secret_ci
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: pnpm build
+
+  # ---------------------------------------------------------------------------
+  hygiene:
+    name: migrations, scripts, workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Migration numbers are unique
+        run: |
+          dupes=$(find supabase/migrations -name '*.sql' -printf '%f\n' | cut -d_ -f1 | sort | uniq -d)
+          if [ -n "$dupes" ]; then echo "duplicate migration numbers: $dupes"; exit 1; fi
+      - name: Python scripts compile
+        run: python -m py_compile scripts/*.py
+      - name: Shell scripts
+        run: shellcheck .github/ci/*.sh
+      - name: actionlint
+        uses: raven-actions/actionlint@v2

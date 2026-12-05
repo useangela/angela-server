@@ -7,11 +7,14 @@ dist/
 .DS_Store
 supabase/.temp/
 supabase/.branches/
-elasticmq/data/
+out/
 coverage/
-services/daily-report/out/
+
 
 # SST
 .sst/
 .open-next/
 sst-env.d.ts
+
+# Rust
+target/

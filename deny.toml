@@ -1,0 +1,21 @@
+# cargo-deny: `cargo deny check advisories bans sources` (the Security workflow).
+
+[advisories]
+# Unmaintained crates deep in the AWS/SeaORM trees are reported, not fatal;
+# vulnerabilities are.
+unmaintained = "workspace"
+ignore = [
+  # chrono flagged unmaintained (no vulnerability). It is the time type of
+  # SeaORM and NestRS's public APIs; moving off it is their move first.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; pinned by SeaORM/NestRS APIs" },
+]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/HatemSaadallah/NestRS"]
