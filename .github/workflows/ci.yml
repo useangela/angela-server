@@ -271,8 +271,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Migration numbers are unique
         run: |
-          dupes=$(find supabase/migrations -name '*.sql' -printf '%f
-' | cut -d_ -f1 | sort | uniq -d)
+          dupes=$(find supabase/migrations -name '*.sql' -printf '%f\n' | cut -d_ -f1 | sort | uniq -d)
           if [ -n "$dupes" ]; then echo "duplicate migration numbers: $dupes"; exit 1; fi
       - name: Python scripts compile
         run: python -m py_compile scripts/*.py

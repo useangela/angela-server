@@ -22,7 +22,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked -p api -p worker \
- && mkdir -p /out \
+ && mkdir -p /out /reports \
  && cp target/release/api target/release/worker /out/
 
 # Distroless: glibc, CA certificates, a non-root user, nothing else. TLS is
