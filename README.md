@@ -1,5 +1,11 @@
 # angela-server
 
+[![CI](https://github.com/useangela/angela-server/actions/workflows/ci.yml/badge.svg)](https://github.com/useangela/angela-server/actions/workflows/ci.yml)
+[![Security](https://github.com/useangela/angela-server/actions/workflows/security.yml/badge.svg)](https://github.com/useangela/angela-server/actions/workflows/security.yml)
+![Rust 1.100](https://img.shields.io/badge/rust-1.100-orange?logo=rust)
+![NestRS](https://img.shields.io/badge/framework-NestRS-6e40c9)
+![AWS eu-west-1](https://img.shields.io/badge/AWS-eu--west--1-FF9900?logo=amazonaws)
+
 Incident-response platform for financial systems. Detects mismatches between
 Stripe events and an internal ledger, and raises **incidents** with evidence.
 
@@ -9,13 +15,44 @@ The backend is Rust on [NestRS](https://nestrs.dev): two binaries built from one
 
 ## Architecture
 
-```
-SDKs ──────▶ api  /v1/events, /v1/client-events, /v1/deploys ─▶ financial_events, ledger_entries, …
-Stripe ────▶ api  /webhooks/stripe ─▶ raw_events ─┐ (same transaction: outbox)
-                                                   └▶ SQS normalize ─▶ worker ─▶ financial_events
-S3 *.csv ──▶ SQS ledger-uploads ─▶ worker ─▶ ledger_entries (+ ledger_imports, deduped by ETag)
-cron hourly ─▶ worker reconcile ─▶ incidents + reconciliation_runs ─▶ Slack, email
-cron 08:00 ─▶ worker daily report ─▶ PDF by email (Resend)
+```mermaid
+flowchart LR
+    sdk([SDKs]):::ext
+    stripe([Stripe]):::ext
+    upload([Dashboard / ops<br/>CSV upload]):::ext
+
+    subgraph aws [AWS · eu-west-1]
+        lb[Load balancer]
+        subgraph ecs [ECS cluster]
+            api[["api<br/>(2–6 tasks)"]]
+            worker[["worker<br/>(2–4 tasks)"]]
+        end
+        nq[(SQS<br/>normalize)]
+        lq[(SQS<br/>ledger-uploads)]
+        bucket[(S3<br/>ledger bucket)]
+    end
+
+    subgraph supa [Supabase · EU]
+        pg[(Postgres)]
+    end
+
+    slack([Slack]):::ext
+    resend([Resend email]):::ext
+
+    sdk -- "/v1/events · client-events · deploys" --> lb
+    stripe -- "/webhooks/stripe" --> lb
+    lb --> api
+    api -- "writes + outbox" --> pg
+    api -. "outbox relay" .-> nq
+    nq --> worker
+    upload --> bucket
+    bucket -- "ObjectCreated *.csv" --> lq
+    lq --> worker
+    worker <--> pg
+    worker -- "run summaries" --> slack
+    worker -- "incidents · daily PDF" --> resend
+
+    classDef ext fill:#f6f8fa,stroke:#8c959f,color:#24292f
 ```
 
 | Binary | Runs |
@@ -28,6 +65,42 @@ or not at all. A job pushed while handling a webhook goes through a transactiona
 outbox, so a raw event is never stored without its normalize job. Crons run
 with `replicas = "one"`: each occurrence is claimed in Postgres, so any number
 of worker replicas fires it exactly once.
+
+### A Stripe webhook, end to end
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as Stripe
+    participant A as api
+    participant DB as Postgres
+    participant Q as SQS normalize
+    participant W as worker
+
+    S->>A: POST /webhooks/stripe (Stripe-Signature)
+    A->>A: verify HMAC-SHA256, 5 min tolerance
+    rect rgb(240, 246, 255)
+    note over A,DB: one transaction
+    A->>DB: insert raw_events (idempotent on event id)
+    A->>DB: insert nestrs_outbox (normalize job)
+    end
+    A-->>S: 200 {"received": true}
+    DB-->>Q: outbox relay publishes the job
+    Q->>W: deliver (retries 5×, then normalize-dlq)
+    W->>DB: upsert financial_events (one transaction per job)
+```
+
+### Incident lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> open: a reconcile run finds the problem
+    open --> resolved: a later run no longer finds it
+    resolved --> reopened: it comes back
+    reopened --> resolved: fixed again
+    open --> ignored: marked ignored (the sweep leaves it alone)
+    reopened --> ignored
+```
 
 ## Prerequisites
 
@@ -50,7 +123,7 @@ make seed-webhook               # POST fixtures/stripe-charge-succeeded.json
 #   -> raw_events, then financial_events (through the normalize queue)
 make import-ledger              # CSV -> bucket -> S3 notification -> worker -> ledger_entries
 make reconcile-once             # one sweep -> incidents + reconciliation_runs
-make report-once                # daily report now (no Resend key: PDFs land in ./out)
+make report-once                # daily report now (no Resend key: `docker compose cp worker:/reports ./out`)
 ```
 
 To iterate without rebuilding images, keep the emulator in Docker and run the
@@ -119,6 +192,32 @@ ledger import isn't falsely flagged: empty ledger, a grace period
 (`ANGELA_APP__RECONCILE_GRACE_PERIOD_SECS`) and a coverage watermark. Incidents
 dedupe on a stable per-problem key, so repeated runs never duplicate; fixed
 problems auto-resolve. Each run also flags suspect deploys and silent sources.
+
+## Tests and CI
+
+```mermaid
+flowchart LR
+    pr([pull request]) --> lint[fmt + clippy<br/>-D warnings]
+    pr --> test[unit + DB + S3/SQS tests<br/>Postgres 17 · moto]
+    pr --> e2e[api + worker booted<br/>smoke · CORS · one-shots]
+    pr --> img[Docker images<br/>through docker-compose]
+    pr --> web[dashboard<br/>typecheck + build]
+    pr --> hyg[migrations · scripts<br/>actionlint]
+    sec([weekly + lockfile changes]) --> deny[cargo-deny · pnpm audit]
+```
+
+| Workflow job | What it proves |
+| --- | --- |
+| `lint` | `cargo fmt`, `cargo clippy -- -D warnings` (no `unwrap` outside tests) |
+| `test` | every unit test, plus the database tests on a real Postgres with all migrations, and the storage/queue tests on the moto emulator (`cargo nextest`, JUnit report uploaded) |
+| `e2e` | both binaries booted on Postgres + moto; `scripts/smoke.py` drives SDK ingest, auth and limits, signed and forged webhooks, the worker's normalization and an S3 → SQS ledger import (once, though notified twice); a CORS preflight; `reconcile-once` and `report-once`; no `ERROR` in the logs |
+| `containers` | the release images built and run through the real `docker-compose.yml`, the same smoke against them |
+| `web` | `tsc` and `next build` for the dashboard, the dev scripts load |
+| `hygiene` | migration numbering, Python and shell scripts, workflow lint |
+| Security | `cargo deny` (advisories, sources), `pnpm audit`, Dependabot weekly |
+
+Locally: `make lint`, `make test`, and with the stack up,
+`python scripts/smoke.py http://localhost:8080 <database-url> http://localhost:9324`.
 
 ## Commands
 
