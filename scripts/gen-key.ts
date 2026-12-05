@@ -1,6 +1,6 @@
 // Generate + store an ingest API key for a workspace, print the plaintext once.
 // Usage: pnpm tsx scripts/gen-key.ts <workspace_id> [test|live]
-import { loadDotenv, getDb, generateApiKey } from "@fin/shared";
+import { loadDotenv, getDb, generateApiKey } from "@angela/shared";
 
 loadDotenv();
 const wsId = process.argv[2];

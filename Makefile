@@ -1,4 +1,4 @@
-# fin-integrity-mvp — local dev commands.
+# angela-server — local dev commands.
 # Supabase runs via its own CLI Docker stack; ElasticMQ + node runners via
 # docker-compose. `make up` brings up everything.
 
@@ -43,8 +43,8 @@ logs:
 
 # Host-based runners for fast iteration (needs `make db-start` + `make infra`).
 dev:
-	pnpm --filter @fin/webhook-ingest dev & \
-	pnpm --filter @fin/normalize-event dev & \
+	pnpm --filter @angela/webhook-ingest dev & \
+	pnpm --filter @angela/normalize-event dev & \
 	wait
 
 test:
@@ -65,11 +65,11 @@ import-ledger:
 
 # Run one reconciliation pass immediately (bypasses the cron).
 reconcile-once:
-	pnpm --filter @fin/reconcile once
+	pnpm --filter @angela/reconcile once
 
 # Run the read-only incidents dashboard (http://localhost:3002).
 web:
-	pnpm --filter @fin/web dev
+	pnpm --filter @angela/web dev
 
 # Seed demo merchants (login-able users + workspaces + sample incidents).
 seed-users:
@@ -77,4 +77,4 @@ seed-users:
 
 # Generate + deliver the daily PDF report now (mock writes to services/daily-report/out/).
 report-once:
-	pnpm --filter @fin/daily-report once
+	pnpm --filter @angela/daily-report once

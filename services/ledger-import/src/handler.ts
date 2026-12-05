@@ -9,7 +9,7 @@ import {
   runWithContext,
   addContext,
   fromPostgrestError,
-} from "@fin/shared";
+} from "@angela/shared";
 import { parseLedgerCsv } from "./parse.js";
 
 // In prod this is triggered by an S3 ObjectCreated event (see lambda.ts); the event

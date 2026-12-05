@@ -1,4 +1,4 @@
-# fin·integrity SDK — Direction & Design
+# Angela SDK — Direction & Design
 
 _Synthesis of 8 parallel research streams (observability SDKs, fintech/payment SDKs, reconciliation/ledger competitors, SDK API design & auto-instrumentation, event ingestion backends, financial event-schema standards, API-key & compliance, GTM/positioning). Opinionated — decisions are made here; genuinely open questions are flagged **[OPEN]**._
 
@@ -6,7 +6,7 @@ _Synthesis of 8 parallel research streams (observability SDKs, fintech/payment S
 
 ## 0. The bet, in one paragraph
 
-Turn fin·integrity from "connect your accounts and import a CSV" (pull, after-the-fact) into **"reconciliation-as-you-code"** (push, at the source). Ship an open-source Node SDK that a developer drops into their backend; it captures the **processor side** (Stripe et al.) and the **ledger side** (their own books) at the moment money moves, streams both to our ingest API, and we reconcile them and raise **typed incidents** in real time. The competitor scan found **no one ships a drop-in, in-code reconciliation SDK** — ledger vendors (Modern Treasury, Formance, Fragment, TigerBeetle) make you migrate your books onto them; reconciliation tools (Ledge, Numeral, Puzzle) reconstruct intent after the fact from connectors and sell to finance teams. **"Capture both sides in code, keep your ledger, get incidents in real time"** is unclaimed white space.
+Turn Angela from "connect your accounts and import a CSV" (pull, after-the-fact) into **"reconciliation-as-you-code"** (push, at the source). Ship an open-source Node SDK that a developer drops into their backend; it captures the **processor side** (Stripe et al.) and the **ledger side** (their own books) at the moment money moves, streams both to our ingest API, and we reconcile them and raise **typed incidents** in real time. The competitor scan found **no one ships a drop-in, in-code reconciliation SDK** — ledger vendors (Modern Treasury, Formance, Fragment, TigerBeetle) make you migrate your books onto them; reconciliation tools (Ledge, Numeral, Puzzle) reconstruct intent after the fact from connectors and sell to finance teams. **"Capture both sides in code, keep your ledger, get incidents in real time"** is unclaimed white space.
 
 **Positioning:** _"Sentry for money movement."_ Sub-line: _"Instrument your payment and ledger events in 5 lines — we catch every charge that doesn't reconcile before your customers, finance team, or auditors do."_ Keep the word **reconciliation** prominent (SEO + CFO-legible).
 
@@ -17,7 +17,7 @@ Turn fin·integrity from "connect your accounts and import a CSV" (pull, after-t
 | Decision | Choice | Why |
 |---|---|---|
 | **Licensing** | **Open-core**: MIT SDK, closed hosted backend | The SDK touches money data, so it must be auditable — that auditability *is* the early trust signal (substitute for not-yet-having SOC 2). The matching engine/dashboard/alerting is the moat. PostHog/Sentry playbook. |
-| **Repo** | Separate public repo for the SDK (`fin-integrity-node`), MIT | User request; standard for OSS SDKs. Backend stays in this repo, closed. |
+| **Repo** | Separate public repo for the SDK (`angela-node`), MIT | User request; standard for OSS SDKs. Backend stays in this repo, closed. |
 | **Metering** | **Events ingested**, generous free tier (~100k/mo) | The metric the developer controls and understands at integration time. **Do NOT** meter on reconciled dollar volume (terrifies fintech buyers, unpredictable — Tinybird's lesson) or on incidents found (perverse: charges more when their systems break). |
 | **Tiers** | Free 100k → Team ~$49 (2M) → Business ~$199 (10M) → Enterprise custom | PAYG overage that decreases with volume, hard spend cap (no bill-shock), reserved-volume discount later. |
 | **Wedge** | Stripe ↔ internal ledger reconciliation for one product team, self-serve free tier | Matches the existing MVP; one integration surface; universal pain; fast aha. |
@@ -96,15 +96,15 @@ Refunds use a **distinct reference** (`order_10432:r1`) so they don't collide wi
 
 ---
 
-## 4. SDK design (`@fin-integrity/node`)
+## 4. SDK design (`@useangela/node`)
 
 ### Public API (locked shape)
 ```ts
 import Stripe from "stripe";
-import { init, instrumentStripe } from "@fin-integrity/node";
+import { init, instrumentStripe } from "@useangela/node";
 
 const fi = init({
-  apiKey: process.env.FIN_INTEGRITY_KEY!,      // required (env fallback FIN_INTEGRITY_KEY)
+  apiKey: process.env.ANGELA_KEY!,      // required (env fallback ANGELA_KEY)
   environment: process.env.NODE_ENV,            // default from NODE_ENV
   idempotency: "deterministic",                 // "deterministic" (default) | "uuid"
   batch: { maxSize: 50, flushMs: 2000 },
@@ -193,7 +193,7 @@ This is the **same thin-edge / async-heavy pattern** Segment, RudderStack, PostH
 - **Processor upsert** → `financial_events UNIQUE(workspace_id, source, event_type, external_id)` `ON CONFLICT DO UPDATE` (status/amount legitimately change: `pending→succeeded`).
 - **Ledger** → **transport-dedup only.** `ledger_entries` intentionally has **no** UNIQUE on `external_ref` — genuine duplicates are exactly what reconcile Rule 2 (`duplicate_ledger`) detects. So gate ledger inserts on "already processed this `event_id`?" via the `raw_events` anchor, so a network retry can't manufacture a false `duplicate_ledger` while a real business duplicate still lands. No DynamoDB idempotency table needed — Postgres constraints already do it.
 
-**Auth & tenancy:** `Authorization: Bearer fi_sk_live_…`; store only the hash; **Lambda authorizer resolves key→workspace with caching** so we don't hit Postgres per request. Tenancy comes **only** from the authorizer context — never trust a `workspace_id` in the body. Pipeline runs as `service_role` (BYPASSRLS), so RLS doesn't impede ingest.
+**Auth & tenancy:** `Authorization: Bearer ag_sk_live_…`; store only the hash; **Lambda authorizer resolves key→workspace with caching** so we don't hit Postgres per request. Tenancy comes **only** from the authorizer context — never trust a `workspace_id` in the body. Pipeline runs as `service_role` (BYPASSRLS), so RLS doesn't impede ingest.
 
 **Rate limiting:** two tiers — API Gateway usage plan (QPS/burst per key) + app-level per-workspace quota (events/min & /month) enforced *before* the DB insert → `429 + Retry-After` + `X-RateLimit-Remaining`. Rate-limited requests are safe to retry (idempotent).
 
@@ -205,9 +205,9 @@ This is the **same thin-edge / async-heavy pattern** Segment, RudderStack, PostH
 
 ## 6. API keys & compliance
 
-**Key format (locked):** `fi_sk_live_<≈28 Base62><6-char CRC32>` and `fi_sk_test_…`. Underscore separators (double-click-selectable, not a Base62 char); env in the prefix (test can never write live); ≥128 bits entropy from a CSPRNG; CRC32 checksum for offline validation + near-zero-false-positive secret scanning. Reserve `pk_`/`rk_` for future publishable/restricted keys.
+**Key format (locked):** `ag_sk_live_<≈28 Base62><6-char CRC32>` and `ag_sk_test_…`. Underscore separators (double-click-selectable, not a Base62 char); env in the prefix (test can never write live); ≥128 bits entropy from a CSPRNG; CRC32 checksum for offline validation + near-zero-false-positive secret scanning. Reserve `pk_`/`rk_` for future publishable/restricted keys.
 
-**Storage (locked):** never plaintext. **SHA-256 hash** (fast hash is fine — keys are high-entropy), **prefix-indexed lookup** (`fi_sk_live_a8Kx…` indexed) → hash → constant-time compare. Show-once at creation; store masked display; throttled `last_used_at`; multiple active keys per workspace; soft-revoke (keep row for audit). New `api_keys` table:
+**Storage (locked):** never plaintext. **SHA-256 hash** (fast hash is fine — keys are high-entropy), **prefix-indexed lookup** (`ag_sk_live_a8Kx…` indexed) → hash → constant-time compare. Show-once at creation; store masked display; throttled `last_used_at`; multiple active keys per workspace; soft-revoke (keep row for audit). New `api_keys` table:
 ```sql
 create table api_keys (
   id uuid primary key default gen_random_uuid(),
@@ -225,7 +225,7 @@ create table api_keys (
 );
 create index on api_keys (key_prefix);
 ```
-**Rotation:** overlapping two-key "Roll" (issue new → deploy → both valid during grace → expire old); we already allow N keys, so no special primitive needed. **Leak detection:** register `fi_sk_` with GitHub's Secret Scanning Partner Program + host a verify endpoint that auto-revokes on a confirmed match. **Restricted `ingest:write`-only keys from day one** — least privilege matters more when keys touch the money path.
+**Rotation:** overlapping two-key "Roll" (issue new → deploy → both valid during grace → expire old); we already allow N keys, so no special primitive needed. **Leak detection:** register `ag_sk_` with GitHub's Secret Scanning Partner Program + host a verify endpoint that auto-revokes on a confirmed match. **Restricted `ingest:write`-only keys from day one** — least privilege matters more when keys touch the money path.
 
 **Compliance (the key finding):** because we handle **transaction metadata/amounts/refs — never card numbers or SAD — the SDK and ingest pipeline are OUT of PCI DSS scope.** To *stay* out: reject PAN-like input at ingest (Luhn + length) as defense-in-depth, document the boundary. The **real buyer gate is SOC 2 Type II**, not PCI. MVP posture: TLS 1.2+, at-rest encryption (Supabase/AWS defaults, verified), audit logging of key lifecycle + data access, data minimization, single documented region. Start the SOC 2 observation window early; publish a `/security` page with the roadmap as the interim trust signal. _(Not legal advice — confirm PCI scope with a QSA before external attestations.)_
 
@@ -238,7 +238,7 @@ create index on api_keys (key_prefix);
 **New:**
 1. `api_keys` table + Settings → **API keys** UI (create/revoke, show-once) — the Settings shell already exists.
 2. **Ingest API** — `POST /v1/events` (API GW route + Lambda authorizer + ingest Lambda), reusing `raw_events` as the durable/idempotency anchor and SQS→writer→reconcile.
-3. **`fin-integrity-node`** — separate MIT repo: core queue+transport, `processor.record`/`ledger.record`/`capture`, `instrumentStripe`, `flush`/`shutdown`, `dryRun`/inspector.
+3. **`angela-node`** — separate MIT repo: core queue+transport, `processor.record`/`ledger.record`/`capture`, `instrumentStripe`, `flush`/`shutdown`, `dryRun`/inspector.
 
 **Schema deltas / [OPEN] decisions:**
 - **`reference` vs `external_id`.** Today reconcile matches `financial_events.external_id == ledger_entries.external_ref` (both = the shared id). The envelope separates `reference` (shared join key) from `external_id` (per-side native id). **v1:** treat SDK `reference` as the value stored in `external_id`/`external_ref` (matches current engine). **Later:** add an explicit `reference` column to both tables + match on it, for when the two sides' native ids differ but share a business reference. **[OPEN]**
@@ -251,7 +251,7 @@ create index on api_keys (key_prefix);
 
 ## 8. Roadmap
 
-- **PoC** — `api_keys` migration + `POST /v1/events` ingest Lambda (auth → `raw_events` anchor → SQS → writer) + minimal `fin-integrity-node` (`init`, `ledger.record`, `processor.record`) → prove a script's events flow into reconcile → incidents. Settings API-keys UI.
+- **PoC** — `api_keys` migration + `POST /v1/events` ingest Lambda (auth → `raw_events` anchor → SQS → writer) + minimal `angela-node` (`init`, `ledger.record`, `processor.record`) → prove a script's events flow into reconcile → incidents. Settings API-keys UI.
 - **v0** — `instrumentStripe`, batching/retry/fail-open/`flush`, `dryRun` + inspector, webhook-verify helper, README quickstart + "Stripe + ledger in 10 minutes" example repo, `/security` + status page, test-mode aha.
 - **v0.1** — a second adapter (Adyen or a generic webhook adapter) to prove genericness; Python SDK from the shared spec; SOC 2 Type I kickoff; first expansion surface (payouts/fees).
 
@@ -267,7 +267,7 @@ create index on api_keys (key_prefix);
 6. `instrumentStripe`: **wrap the given client explicitly** (no monkey-patching), capture off the hot path, never break the Stripe call.
 7. Idempotency: **client deterministic content-hash key**, `Idempotency-Key` header; ingest anchor = `raw_events ON CONFLICT DO NOTHING`; ledger dedup at transport only (preserve `duplicate_ledger`).
 8. Ingest: **API GW → cached Lambda authorizer → ingest Lambda → SQS → writer → reconcile**, 207 partial success, pooler `:6543`, per-workspace quotas.
-9. Keys: **`fi_sk_live_…`+CRC32, SHA-256 stored, prefix-indexed, restricted `ingest:write` scope, overlapping rotation**.
+9. Keys: **`ag_sk_live_…`+CRC32, SHA-256 stored, prefix-indexed, restricted `ingest:write` scope, overlapping rotation**.
 10. Compliance: **out of PCI scope** (metadata, not card data); **SOC 2 Type II is the real gate**; reject PANs at ingest.
 
 ---

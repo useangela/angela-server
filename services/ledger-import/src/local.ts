@@ -2,7 +2,7 @@
 // { bucket, path } and invokes the SAME handler the S3 trigger would (the file
 // lives in local MinIO; upload-ledger.ts puts it there first).
 import { createServer } from "node:http";
-import { getEnv, loadDotenv, log, toFinError, errorBody, ValidationError, currentRequestId } from "@fin/shared";
+import { getEnv, loadDotenv, log, toFinError, errorBody, ValidationError, currentRequestId } from "@angela/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();

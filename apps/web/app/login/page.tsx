@@ -8,7 +8,7 @@ export default function LoginPage({ searchParams }: { searchParams: { error?: st
     <main className="authwrap">
       <div className="card-auth">
         <h1>Sign in</h1>
-        <p className="muted">fin-integrity — merchant console</p>
+        <p className="muted">angela — merchant console</p>
         {searchParams.error && <p className="error">{searchParams.error}</p>}
         <form action={login}>
           <label>Email<input name="email" type="email" required autoComplete="email" /></label>

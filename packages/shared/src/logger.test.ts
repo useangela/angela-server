@@ -59,7 +59,7 @@ describe("structured output", () => {
     expect(lines.map((l) => l.msg)).toEqual(["kept", "kept"]);
   });
 
-  it("serializes a FinError with its code, retryable flag and context", () => {
+  it("serializes a AngelaError with its code, retryable flag and context", () => {
     log.error("event rejected", {
       err: new ValidationError("invalid_event_type", "invalid event_type", {
         workspace_id: "ws_1",
@@ -211,7 +211,7 @@ describe("inbound trace context", () => {
 });
 
 describe("secrets never reach a log line", () => {
-  const SECRET = "fi_sk_live_9zQwErTyUiOpAsDfGhJkLzXc123456";
+  const SECRET = "ag_sk_live_9zQwErTyUiOpAsDfGhJkLzXc123456";
 
   it("redacts a secret key however it arrives", () => {
     log.info(`authenticating with ${SECRET}`, {
@@ -223,7 +223,7 @@ describe("secrets never reach a log line", () => {
     expect(line).not.toContain(SECRET);
     expect(line).not.toContain("9zQwErTyUiOpAsDfGhJkLzXc123456");
     // Enough survives to know a key was involved, without the key itself.
-    expect(line).toContain("fi_sk_[redacted]");
+    expect(line).toContain("ag_sk_[redacted]");
   });
 
   it("redacts a secret buried in a thrown error's stack", () => {
@@ -252,7 +252,7 @@ describe("secrets never reach a log line", () => {
 
   it("redacts publishable keys, bearer tokens and JWTs", () => {
     const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.abc123signature";
-    expect(redact("fi_pk_test_abc123XYZ")).toBe("fi_pk_[redacted]");
+    expect(redact("ag_pk_test_abc123XYZ")).toBe("ag_pk_[redacted]");
     expect(redact("Authorization: Bearer sk-abcdef123456")).toContain("Bearer [redacted]");
     expect(redact(`SUPABASE_SECRET_KEY=${jwt}`)).toBe(
       "SUPABASE_SECRET_KEY=[redacted-jwt]",

@@ -3,7 +3,7 @@
 -- Model: an environment is a property of the API KEY. A key writes into exactly
 -- one environment, and ingest stamps every record with it — so test traffic can
 -- never reconcile against production. The key STRING keeps its fixed-length
--- test|live mode (fi_sk_test_… / fi_sk_live_…) so the 18-char prefix lookup is
+-- test|live mode (ag_sk_test_… / ag_sk_live_…) so the 18-char prefix lookup is
 -- unaffected; env_slug is the richer, workspace-defined dimension.
 
 create table workspace_environments (

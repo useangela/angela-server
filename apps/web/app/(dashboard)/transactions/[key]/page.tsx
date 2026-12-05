@@ -97,7 +97,7 @@ export default async function TransactionPage({ params }: { params: { key: strin
   });
   if (!payoutLinked && feSorted.length) payouts.forEach((p) => edges.push({ from: `f-${feSorted[0]!.id}`, to: `p-${p.id}` }));
 
-  const isTrace = key.startsWith("fi_txn_");
+  const isTrace = key.startsWith("ag_txn_");
 
   return (
     <>

@@ -10,8 +10,8 @@ import {
   fromPostgrestError,
   toFinError,
   TransientError,
-} from "@fin/shared";
-import type { FinancialEvent, LedgerEntry, Subscription, LogContext } from "@fin/shared";
+} from "@angela/shared";
+import type { FinancialEvent, LedgerEntry, Subscription, LogContext } from "@angela/shared";
 import { reconcile } from "./engine.js";
 import { detectSuspectDeploys } from "./suspect.js";
 import { assessSourceHealth } from "./source-health.js";

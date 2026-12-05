@@ -2,7 +2,7 @@
 // API Gateway v2 proxy event, and invokes the SAME handler that runs in Lambda.
 import { createServer } from "node:http";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
-import { getEnv, loadDotenv, log, runWithContext, contextFromHeaders, toFinError } from "@fin/shared";
+import { getEnv, loadDotenv, log, runWithContext, contextFromHeaders, toFinError } from "@angela/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();

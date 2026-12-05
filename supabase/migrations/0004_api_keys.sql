@@ -1,11 +1,11 @@
--- SDK ingest keys. Server-side secret keys (fi_sk_live_/test_) — only the SHA-256
+-- SDK ingest keys. Server-side secret keys (ag_sk_live_/test_) — only the SHA-256
 -- hash is stored, never the plaintext.
 create table api_keys (
   id             uuid primary key default gen_random_uuid(),
   workspace_id   uuid not null references workspaces(id) on delete cascade,
   environment    text not null default 'test' check (environment in ('live', 'test')),
   name           text,
-  key_prefix     text not null,             -- indexed lookup fragment (fi_sk_live_XXXXXXX)
+  key_prefix     text not null,             -- indexed lookup fragment (ag_sk_live_XXXXXXX)
   key_hash       text not null unique,       -- sha-256 hex of the full key
   masked_display text not null,
   scopes         text[] not null default '{ingest:write}',

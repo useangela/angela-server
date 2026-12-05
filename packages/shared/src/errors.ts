@@ -31,7 +31,7 @@ export interface ErrorContext {
   [key: string]: unknown;
 }
 
-export interface FinErrorJson {
+export interface AngelaErrorJson {
   name: string;
   code: string;
   message: string;
@@ -45,7 +45,7 @@ export interface FinErrorJson {
  * Base class. Subclasses fix `retryable` and `httpStatus` for the whole class
  * so a call site cannot get the classification wrong — it only picks a `code`.
  */
-export abstract class FinError extends Error {
+export abstract class AngelaError extends Error {
   /** Stable, greppable identifier. Never reword these — dashboards key off them. */
   abstract readonly code: string;
   /** True iff retrying the identical request could plausibly succeed. */
@@ -60,8 +60,8 @@ export abstract class FinError extends Error {
   }
 
   /** Wire/log shape. The logger serializes errors through this. */
-  toJSON(): FinErrorJson {
-    const out: FinErrorJson = {
+  toJSON(): AngelaErrorJson {
+    const out: AngelaErrorJson = {
       name: this.name,
       code: this.code,
       message: this.message,
@@ -97,7 +97,7 @@ export type ValidationCode =
  *  false whichever one it is — the caller must change the request either way. */
 export type ValidationStatus = 400 | 413 | 422;
 
-export class ValidationError extends FinError {
+export class ValidationError extends AngelaError {
   override readonly code: ValidationCode;
   override readonly retryable = false;
   override readonly httpStatus: ValidationStatus;
@@ -118,7 +118,7 @@ export class ValidationError extends FinError {
 
 export type AuthCode = "missing_api_key" | "invalid_api_key" | "wrong_key_kind";
 
-export class AuthError extends FinError {
+export class AuthError extends AngelaError {
   override readonly code: AuthCode;
   override readonly retryable = false;
   override readonly httpStatus = 401;
@@ -148,7 +148,7 @@ export type DataRejectedCode =
   | "unique_violation"
   | "value_out_of_range";
 
-export class DataRejectedError extends FinError {
+export class DataRejectedError extends AngelaError {
   override readonly code: DataRejectedCode;
   override readonly retryable = false;
   override readonly httpStatus = 422;
@@ -170,7 +170,7 @@ export type TransientCode =
   | "db_error"
   | "upstream_unavailable";
 
-export class TransientError extends FinError {
+export class TransientError extends AngelaError {
   override readonly code: TransientCode;
   override readonly retryable = true;
   override readonly httpStatus = 503;
@@ -196,7 +196,7 @@ export type InternalCode =
   | "config_error"
   | "invariant_violation";
 
-export class InternalError extends FinError {
+export class InternalError extends AngelaError {
   override readonly code: InternalCode;
   override readonly retryable = true;
   override readonly httpStatus = 500;
@@ -246,12 +246,12 @@ const TRANSIENT: Record<string, TransientCode> = {
 const ENUM_RE = /invalid input value for enum (\w+): "([^"]*)"/;
 
 /**
- * Turn a supabase-js `error` into a classified FinError.
+ * Turn a supabase-js `error` into a classified AngelaError.
  *
  * This is the single place the client/transient call is made for database
  * failures, so the call sites can't each get it subtly wrong.
  */
-export function fromPostgrestError(error: PostgrestErrorLike, context: ErrorContext = {}): FinError {
+export function fromPostgrestError(error: PostgrestErrorLike, context: ErrorContext = {}): AngelaError {
   const pgCode = error.code ?? undefined;
   const message = error.message ?? "database error";
   const ctx: ErrorContext = { ...context, ...(pgCode ? { pg_code: pgCode } : {}) };
@@ -288,9 +288,9 @@ export function fromPostgrestError(error: PostgrestErrorLike, context: ErrorCont
   return new TransientError("db_error", message, ctx);
 }
 
-/** Normalize anything thrown into a FinError, preserving an existing one. */
-export function toFinError(err: unknown, context: ErrorContext = {}): FinError {
-  if (err instanceof FinError) return err;
+/** Normalize anything thrown into a AngelaError, preserving an existing one. */
+export function toFinError(err: unknown, context: ErrorContext = {}): AngelaError {
+  if (err instanceof AngelaError) return err;
   if (err instanceof Error) {
     return new InternalError("internal_error", err.message, context, { cause: err });
   }
@@ -299,7 +299,7 @@ export function toFinError(err: unknown, context: ErrorContext = {}): FinError {
 
 /** Should the caller retry? Unknown (non-Fin) errors default to yes. */
 export function isRetryable(err: unknown): boolean {
-  return err instanceof FinError ? err.retryable : true;
+  return err instanceof AngelaError ? err.retryable : true;
 }
 
 /**

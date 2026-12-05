@@ -10,7 +10,7 @@ import {
   contextFromHeaders,
   toFinError,
   errorBody,
-} from "@fin/shared";
+} from "@angela/shared";
 import { ingest, ingestClientEvents, recordDeploy } from "./handler.js";
 
 // Exposed so the browser SDK can read our id back off its own error responses.

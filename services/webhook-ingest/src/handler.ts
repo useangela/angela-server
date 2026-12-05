@@ -16,7 +16,7 @@ import {
   InternalError,
   type NormalizeMessageV1,
   type LogContext,
-} from "@fin/shared";
+} from "@angela/shared";
 
 // Lambda handler (prod entry). Verify the Stripe signature, durably persist the
 // raw payload, enqueue for async normalization, return 200 fast. Nothing else.

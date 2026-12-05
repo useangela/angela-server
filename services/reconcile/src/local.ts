@@ -1,7 +1,7 @@
 // Local shim: stands in for the EventBridge cron. Schedules the SAME sweep the
 // Lambda runs, and also runs once on startup for convenience.
 import cron from "node-cron";
-import { getEnv, loadDotenv, log, toFinError, InternalError } from "@fin/shared";
+import { getEnv, loadDotenv, log, toFinError, InternalError } from "@angela/shared";
 import { reconcileAll } from "./handler.js";
 
 loadDotenv();

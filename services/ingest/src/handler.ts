@@ -15,7 +15,7 @@ import {
   InternalError,
   type ErrorContext,
   type LogContext,
-} from "@fin/shared";
+} from "@angela/shared";
 
 export interface IngestResponse {
   statusCode: number;
@@ -308,12 +308,12 @@ async function authenticate(
   expect: "secret" | "publishable",
 ): Promise<Principal> {
   const key = (authorization ?? "").replace(/^Bearer\s+/i, "").trim();
-  const wantPrefix = expect === "publishable" ? "fi_pk_" : "fi_sk_";
+  const wantPrefix = expect === "publishable" ? "ag_pk_" : "ag_sk_";
   if (!key.startsWith(wantPrefix)) {
     throw new AuthError(
       "missing_api_key",
       expect === "publishable"
-        ? "a publishable key (fi_pk_…) is required"
+        ? "a publishable key (ag_pk_…) is required"
         : "missing or malformed API key",
     );
   }

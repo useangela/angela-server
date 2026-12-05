@@ -9,7 +9,7 @@ import {
   contextFromHeaders,
   toFinError,
   errorBody,
-} from "@fin/shared";
+} from "@angela/shared";
 import { ingest, ingestClientEvents, recordDeploy } from "./handler.js";
 
 loadDotenv();

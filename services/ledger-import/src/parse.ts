@@ -1,5 +1,5 @@
 import { parse } from "csv-parse/sync";
-import { amountToMinor, normCurrency, type LedgerEntryType } from "@fin/shared";
+import { amountToMinor, normCurrency, type LedgerEntryType } from "@angela/shared";
 
 export interface NewLedgerRow {
   external_ref: string;

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  FinError,
+  AngelaError,
   ValidationError,
   AuthError,
   DataRejectedError,
@@ -17,7 +17,7 @@ describe("error taxonomy", () => {
     // The SDKs retry 5xx/429 and treat 4xx as terminal. If a class disagrees
     // with its own status code, the client does the opposite of what we meant:
     // an infinite retry loop, or a money event dropped.
-    const all: FinError[] = [
+    const all: AngelaError[] = [
       new ValidationError("invalid_side", "x"),
       new ValidationError("batch_too_large", "x", {}, { httpStatus: 413 }),
       new AuthError("invalid_api_key", "x"),
@@ -157,7 +157,7 @@ describe("fromPostgrestError", () => {
 });
 
 describe("toFinError / isRetryable / errorBody", () => {
-  it("passes an existing FinError through untouched", () => {
+  it("passes an existing AngelaError through untouched", () => {
     const original = new ValidationError("invalid_json", "invalid JSON");
     expect(toFinError(original)).toBe(original);
   });

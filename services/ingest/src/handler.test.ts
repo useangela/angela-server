@@ -31,17 +31,17 @@ const h = vi.hoisted(() => {
   return { state, db: { from: (t: string) => new Q(t) } };
 });
 
-vi.mock("@fin/shared", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@fin/shared")>();
+vi.mock("@angela/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@angela/shared")>();
   return { ...actual, getDb: () => h.db };
 });
 
-import { setLogSink } from "@fin/shared";
+import { setLogSink } from "@angela/shared";
 import { ingest, validateEvent, recordDeploy } from "./handler";
 
 const WS = "00000000-0000-0000-0000-000000000001";
 // Shaped like a real key so the redaction path is exercised for real.
-const SECRET_KEY = "fi_sk_test_9zQwErTyUiOpAsDfGhJkLzXcVbNm";
+const SECRET_KEY = "ag_sk_test_9zQwErTyUiOpAsDfGhJkLzXcVbNm";
 const KEY_ROW = { id: "key_1", workspace_id: WS, status: "active", kind: "secret", env_slug: "test" };
 
 const event = (p: Record<string, unknown> = {}) => ({

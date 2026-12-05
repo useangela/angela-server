@@ -1,4 +1,4 @@
-# fin-integrity-mvp
+# angela-server
 
 Incident-response platform for financial systems. Detects mismatches between
 Stripe events and an internal ledger CSV, and raises **incidents** with evidence.
@@ -70,7 +70,7 @@ stripe trigger charge.succeeded
 ## Project layout
 
 ```
-packages/shared/     @fin/shared — types, env (zod), Supabase + SQS clients, dedupe keys
+packages/shared/     @angela/shared — types, env (zod), Supabase + SQS clients, dedupe keys
 services/
   webhook-ingest/    verify sig -> raw_events -> enqueue        [implemented]
   normalize-event/   SQS -> financial_events                    [implemented]
@@ -105,7 +105,7 @@ make reconcile-once     # run one pass -> incidents + reconciliation_runs
 
 ## Status
 
-- ✅ Schema, `@fin/shared`, local Docker stack (ElasticMQ + runners)
+- ✅ Schema, `@angela/shared`, local Docker stack (ElasticMQ + runners)
 - ✅ Full pipeline: `webhook-ingest` → `normalize-event` → `ledger-import` → `reconcile`
 - ✅ 13 unit tests (normalizer, CSV parser, matching engine)
 - ⏳ Deploy to AWS + Supabase (M5), Next.js dashboard (M6)

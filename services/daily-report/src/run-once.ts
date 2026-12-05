@@ -1,5 +1,5 @@
 // Generate + deliver the report once, then exit. Optional arg: a workspace id.
-import { loadDotenv, log } from "@fin/shared";
+import { loadDotenv, log } from "@angela/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();

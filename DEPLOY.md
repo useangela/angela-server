@@ -1,4 +1,4 @@
-# Deploying fin-integrity
+# Deploying angela
 
 Infrastructure is [SST v3](https://sst.dev) — all AWS, region **eu-west-1**, defined in
 [`sst.config.ts`](./sst.config.ts). The database is **Supabase** (external, managed) — there is
@@ -19,7 +19,7 @@ no RDS/VPC and therefore no NAT Gateway.
 ### Resource naming & environments
 
 The **stage** is the environment boundary. Deploying `--stage prod` names every physical
-resource `fin-integrity-prod-*`; a later `--stage staging` gets `fin-integrity-staging-*` with no
+resource `angela-prod-*`; a later `--stage staging` gets `angela-staging-*` with no
 collision. Never hardcode `prod` into a logical name — deploy with the stage instead.
 
 Each stage wants its **own EU Supabase project** (separate database). Keep a personal `dev`

@@ -3,7 +3,7 @@
 // material jump past the guards is a suspect finding. Pure + unit-tested; the
 // DB wiring lives in handler.ts.
 
-import { sendMail, log, toFinError } from "@fin/shared";
+import { sendMail, log, toFinError } from "@angela/shared";
 
 export interface Deploy {
   id: string;

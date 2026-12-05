@@ -16,7 +16,7 @@
 - Grace period (`status='healthy'`) applies ONLY to a source with no baseline at all — no fresh cadence (fewer than `minEvents` events) AND no stored `priorGapSeconds`. An established source with a stored `priorGapSeconds` that's gone dark MUST be judged (that's the "feed died" case).
 - Notifications reuse `notification_prefs.incident_email` recipients + `sendMail` (and the Slack webhook), exactly like the incident and suspect-deploy senders.
 - Detection is best-effort: a failure never fails the reconcile run.
-- Follow existing patterns: reconcile pure logic is a `*.ts` module unit-tested like `engine.test.ts`/`suspect.test.ts`; web tasks are gated by `pnpm --filter @fin/web typecheck` + `build` (no web component test runner).
+- Follow existing patterns: reconcile pure logic is a `*.ts` module unit-tested like `engine.test.ts`/`suspect.test.ts`; web tasks are gated by `pnpm --filter @angela/web typecheck` + `build` (no web component test runner).
 - Migrations are sequential; the next number is `0023`.
 - Money is not involved here — no `BigInt` concerns; all quantities are timestamps/counts.
 
@@ -279,7 +279,7 @@ git commit -m "feat(reconcile): pure assessSources adaptive silent-source detect
 - Test: `services/reconcile/src/source-health.test.ts` (add a mock-db wiring test)
 
 **Interfaces:**
-- Consumes: `assessSources` (Task 2); a Supabase-like `db`; `sendMail`, `log`, `toFinError` from `@fin/shared`.
+- Consumes: `assessSources` (Task 2); a Supabase-like `db`; `sendMail`, `log`, `toFinError` from `@angela/shared`.
 - Produces: `export async function assessSourceHealth(db, workspaceId, environment, now): Promise<void>` — loads sources + prior state, assesses, upserts `source_health`, and notifies on healthy↔silent transitions.
 
 - [ ] **Step 1: Write the failing test**
@@ -375,7 +375,7 @@ Expected: FAIL — `assessSourceHealth is not a function`.
 Append to `services/reconcile/src/source-health.ts` (add the import line at the very top of the file):
 
 ```ts
-import { sendMail, log, toFinError } from "@fin/shared";
+import { sendMail, log, toFinError } from "@angela/shared";
 ```
 
 ```ts
@@ -560,7 +560,7 @@ In `runSweep`, immediately after the existing `await detectSuspectDeploys(db, w.
 
 - [ ] **Step 6: Typecheck, full reconcile suite, commit**
 
-Run: `pnpm --filter @fin/reconcile typecheck && npx vitest run services/reconcile/src/`
+Run: `pnpm --filter @angela/reconcile typecheck && npx vitest run services/reconcile/src/`
 Expected: typecheck clean; `engine.test.ts` + `suspect.test.ts` + `source-health.test.ts` all pass.
 
 ```bash
@@ -730,7 +730,7 @@ Append to `apps/web/app/globals.css`:
 
 - [ ] **Step 5: Typecheck, build, commit**
 
-Run: `pnpm --filter @fin/web typecheck && pnpm --filter @fin/web build 2>&1 | grep -E "error|✓ Compiled"`
+Run: `pnpm --filter @angela/web typecheck && pnpm --filter @angela/web build 2>&1 | grep -E "error|✓ Compiled"`
 Expected: typecheck clean; `✓ Compiled successfully`.
 
 ```bash
@@ -750,7 +750,7 @@ Run: `supabase db reset` (applies through `0023`).
 
 - [ ] **Step 2: Seed a source with a cadence then a gap; run reconcile**
 
-Via psql, insert a workspace (active) and ~20 `financial_events` for `source='stripe'`, `environment='production'`, with `created_at` every ~15 minutes ending ~4 hours ago (so the last receipt is well past `max(3×15m, 2h) = 2h`). Then run `pnpm --filter @fin/reconcile once <workspaceId> production`.
+Via psql, insert a workspace (active) and ~20 `financial_events` for `source='stripe'`, `environment='production'`, with `created_at` every ~15 minutes ending ~4 hours ago (so the last receipt is well past `max(3×15m, 2h) = 2h`). Then run `pnpm --filter @angela/reconcile once <workspaceId> production`.
 Expected: a `source_health` row appears:
 ```bash
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "select source, side, status, typical_gap_seconds, silent_since is not null as flagged from source_health;"
@@ -759,7 +759,7 @@ Expected: `stripe | processor | silent`, a positive `typical_gap_seconds`, `flag
 
 - [ ] **Step 3: Resume + re-run**
 
-Insert one fresh `stripe` `financial_events` row with `created_at = now()`, then `pnpm --filter @fin/reconcile once <workspaceId> production` again.
+Insert one fresh `stripe` `financial_events` row with `created_at = now()`, then `pnpm --filter @angela/reconcile once <workspaceId> production` again.
 Expected: the `source_health` row flips to `status='healthy'`, `resolved_at` set.
 
 - [ ] **Step 4: UI**

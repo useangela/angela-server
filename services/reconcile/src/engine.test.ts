@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { FinancialEvent, LedgerEntry, Subscription } from "@fin/shared";
+import type { FinancialEvent, LedgerEntry, Subscription } from "@angela/shared";
 import { reconcile } from "./engine";
 
 const WS = "00000000-0000-0000-0000-000000000001";

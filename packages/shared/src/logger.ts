@@ -45,8 +45,8 @@ const storage = new AsyncLocalStorage<LogContext>();
 // as a last line of defence, so even a secret concatenated into a message
 // string or buried in a stack trace is caught.
 const SECRET_PATTERNS: { re: RegExp; replace: string | ((m: string) => string) }[] = [
-  // fi_sk_live_… / fi_pk_test_… — our API keys.
-  { re: /\bfi_(sk|pk)_[A-Za-z0-9_]+/g, replace: (m: string) => `${m.slice(0, 6)}[redacted]` },
+  // ag_sk_live_… / ag_pk_test_… — our API keys.
+  { re: /\bag_(sk|pk)_[A-Za-z0-9_]+/g, replace: (m: string) => `${m.slice(0, 6)}[redacted]` },
   // Authorization header values in any form.
   { re: /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, replace: "Bearer [redacted]" },
   // JWTs (the Supabase service-role key is one).
@@ -70,7 +70,7 @@ export function redact(text: string): string {
 
 function serializeError(err: Error): Record<string, unknown> {
   const out: Record<string, unknown> = { name: err.name, message: err.message };
-  // FinError.toJSON gives us code/retryable/context.
+  // AngelaError.toJSON gives us code/retryable/context.
   const maybe = err as unknown as { toJSON?: () => unknown };
   if (typeof maybe.toJSON === "function") {
     const json = maybe.toJSON();

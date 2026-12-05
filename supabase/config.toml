@@ -1,7 +1,7 @@
 # Minimal Supabase local config. If your Supabase CLI version rejects any key
 # here, run `supabase init` in a temp dir and copy its config.toml over this
 # one (our migrations/ and seed.sql are independent of this file).
-project_id = "fin-integrity-mvp"
+project_id = "angela-server"
 
 [api]
 enabled = true

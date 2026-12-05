@@ -3,7 +3,7 @@
 // healthy vs silent. No I/O — unit-tested. The DB wrapper (below, added in a
 // later task) loads the data and persists/notifies.
 
-import { sendMail, log, toFinError } from "@fin/shared";
+import { sendMail, log, toFinError } from "@angela/shared";
 
 export interface SourceInput {
   source: string;

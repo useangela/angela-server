@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getEnv, log, TransientError } from "@fin/shared";
+import { getEnv, log, TransientError } from "@angela/shared";
 
 export interface SendResult {
   via: "resend" | "mock" | "skipped";

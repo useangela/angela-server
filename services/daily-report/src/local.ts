@@ -1,6 +1,6 @@
 // Local shim: stands in for the EventBridge daily schedule.
 import cron from "node-cron";
-import { getEnv, loadDotenv, log, toFinError, InternalError } from "@fin/shared";
+import { getEnv, loadDotenv, log, toFinError, InternalError } from "@angela/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();
@@ -12,7 +12,7 @@ if (!cron.validate(env.REPORT_CRON)) {
   });
 }
 
-log.info('daily-report scheduled (run "pnpm --filter @fin/daily-report once" to send now)', {
+log.info('daily-report scheduled (run "pnpm --filter @angela/daily-report once" to send now)', {
   service: "daily-report",
   cron: env.REPORT_CRON,
 });

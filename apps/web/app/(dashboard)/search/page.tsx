@@ -135,7 +135,7 @@ export default async function SearchPage({ searchParams }: { searchParams: { q?:
             <div><code className="idcode">status:succeeded</code> <code className="idcode">reconciled:false</code></div>
             <div><code className="idcode">amount:&gt;5000</code> <span className="muted">integer minor units — 5000 = $50.00; also &lt; &gt;= &lt;= =</span></div>
             <div><code className="idcode">currency:usd</code> <code className="idcode">source:stripe</code></div>
-            <div><code className="idcode">ref:order_</code> <code className="idcode">trace:fi_txn_</code></div>
+            <div><code className="idcode">ref:order_</code> <code className="idcode">trace:ag_txn_</code></div>
             <div><code className="idcode">severity:high</code> <code className="idcode">incident:amount_mismatch</code> <span className="muted">incidents only</span></div>
             <div><code className="idcode">after:2026-07-01</code> <code className="idcode">before:2026-08-01</code></div>
           </div>

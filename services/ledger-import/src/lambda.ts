@@ -2,7 +2,7 @@
 // Lambda natively when a ledger CSV is uploaded — no webhook. Each record maps
 // to the handler's { bucket, path }; the handler opens its own import_… context.
 import type { S3Event } from "aws-lambda";
-import { log, toFinError } from "@fin/shared";
+import { log, toFinError } from "@angela/shared";
 import { handler as importLedger } from "./handler.js";
 
 export async function handler(event: S3Event): Promise<void> {

@@ -5,7 +5,7 @@
 
 ## Context
 
-fin-integrity is "Sentry for payment reconciliation": an SDK captures money
+angela is "Sentry for payment reconciliation": an SDK captures money
 events, a reconcile engine compares processor and ledger sides, and mismatches
 become **incidents** (typed, per-environment, with severity and dispositions).
 The product already mirrors Sentry's spine — SDK, environments, breadcrumbs,
@@ -183,7 +183,7 @@ Message shape:
 
 ### `POST /v1/deploys` (ingest service)
 
-Secret-key auth (`fi_sk_…`), same as `/v1/events`. Body:
+Secret-key auth (`ag_sk_…`), same as `/v1/events`. Body:
 ```
 { "release": "v2.3.0", "environment"?: "production", "deployed_at"?: "2026-07-22T16:00:00Z", "source"?: "sdk" }
 ```

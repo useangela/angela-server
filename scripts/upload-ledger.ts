@@ -6,7 +6,7 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { S3Client, PutObjectCommand, CreateBucketCommand } from "@aws-sdk/client-s3";
-import { getEnv, loadDotenv } from "@fin/shared";
+import { getEnv, loadDotenv } from "@angela/shared";
 
 loadDotenv();
 const file = process.argv[2] ?? "fixtures/ledger-sample.csv";

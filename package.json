@@ -1,5 +1,5 @@
 {
-  "name": "fin-integrity-mvp",
+  "name": "angela-server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -21,7 +21,7 @@
     "remove": "sst remove --stage prod"
   },
   "devDependencies": {
-    "@fin/shared": "workspace:*",
+    "@angela/shared": "workspace:*",
     "@types/aws-lambda": "^8.10.145",
     "@types/node": "^20.14.0",
     "esbuild": "^0.24.0",

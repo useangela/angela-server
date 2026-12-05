@@ -1,5 +1,5 @@
 // Run a single reconciliation pass and exit (bypasses the cron).
-import { loadDotenv, log } from "@fin/shared";
+import { loadDotenv, log } from "@angela/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();

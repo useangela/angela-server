@@ -1,10 +1,10 @@
 /// <reference path="./.sst/platform/config.d.ts" />
 
 /**
- * fin-integrity infrastructure (SST v3, all-AWS, eu-west-1).
+ * angela infrastructure (SST v3, all-AWS, eu-west-1).
  *
  * Resource naming carries the stage: deploy with `--stage prod` and every
- * physical resource is named `fin-integrity-prod-*`, so a later `staging` or a
+ * physical resource is named `angela-prod-*`, so a later `staging` or a
  * developer's personal stage never collides. The stage IS the environment
  * boundary — don't hardcode "prod" into logical names.
  *
@@ -19,7 +19,7 @@
 export default $config({
   app(input) {
     return {
-      name: "fin-integrity",
+      name: "angela",
       // prod is precious: keep resources on `sst remove`, and block accidental deletes.
       removal: input?.stage === "prod" ? "retain" : "remove",
       protect: input?.stage === "prod",
@@ -143,7 +143,7 @@ export default $config({
           ...supabaseEnv,
           RESEND_API_KEY: resendApiKey.value,
           SLACK_WEBHOOK_URL: slackWebhookUrl.value,
-          REPORT_FROM: "fin-integrity <reports@fin-integrity.eu>",
+          REPORT_FROM: "angela <reports@angela.eu>",
           REPORT_OUT_DIR: "/tmp",
         },
         timeout: "5 minutes",

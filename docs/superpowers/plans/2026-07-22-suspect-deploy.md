@@ -6,7 +6,7 @@
 
 **Architecture:** A `deploys` feed (SDK / API / dashboard) records timestamped release markers. After each hourly reconcile sweep, a pure detection function compares each incident type's rate in the window before vs after each deploy; material jumps become persisted `suspect_deploys` rows that push a notification and show as dismissable callouts. No per-event `release` tag — the marker timeline is the only new signal, so it works for webhook-only merchants too.
 
-**Tech Stack:** TypeScript, Supabase Postgres (SQL migrations), SST/Lambda ingest + reconcile services, Next.js 14 (App Router, server actions) web app, Vitest, the `@fin-integrity/node` SDK (separate repo at `~/Desktop/fin-integrity-node`).
+**Tech Stack:** TypeScript, Supabase Postgres (SQL migrations), SST/Lambda ingest + reconcile services, Next.js 14 (App Router, server actions) web app, Vitest, the `@useangela/node` SDK (separate repo at `~/Desktop/angela-node`).
 
 ## Global Constraints
 
@@ -16,9 +16,9 @@
 - Detection thresholds (starting values, keep as named constants): `FACTOR = 3`, `FLOOR = 0.01`, `MIN_AFTER_COUNT = 5`, `MIN_EVENTS = 20`, `LOOKBACK_DAYS = 7`, `MAX_WINDOW_DAYS = 14`.
 - Rate is measured on the event's `occurred_at` (when money moved), never the incident's `created_at`.
 - `release` validation: trimmed, 1–200 chars, no newline/tab, non-empty (more permissive than `cleanEnvironment`).
-- Follow existing patterns: reconcile pure logic lives in a `*.ts` module unit-tested like `engine.test.ts`; web tasks are gated by `pnpm --filter @fin/web typecheck` + `build` (the web app has no component test runner).
+- Follow existing patterns: reconcile pure logic lives in a `*.ts` module unit-tested like `engine.test.ts`; web tasks are gated by `pnpm --filter @angela/web typecheck` + `build` (the web app has no component test runner).
 - Migrations are sequential; the next number is `0022`.
-- Node SDK changes live in the separate repo `~/Desktop/fin-integrity-node` and commit there.
+- Node SDK changes live in the separate repo `~/Desktop/angela-node` and commit there.
 
 ---
 
@@ -282,7 +282,7 @@ In `sst.config.ts`, extend the ingest route loop:
 
 - [ ] **Step 6: Typecheck and commit**
 
-Run: `pnpm --filter @fin/ingest typecheck`
+Run: `pnpm --filter @angela/ingest typecheck`
 Expected: no output (success).
 
 ```bash
@@ -294,20 +294,20 @@ git commit -m "feat(ingest): POST /v1/deploys endpoint records deploy markers"
 
 ### Task 3: Node SDK — `recordDeploy`
 
-**Files:** (repo `~/Desktop/fin-integrity-node`)
+**Files:** (repo `~/Desktop/angela-node`)
 - Modify: `src/client.ts`
 - Test: `test/deploy.test.ts`
 
 **Interfaces:**
-- Produces: `FinIntegrityClient.recordDeploy(release: string, opts?: { environment?: string; deployedAt?: string | Date }): Promise<void>` — POSTs `{ release, environment?, deployed_at?, source: "sdk" }` to `${endpoint}/v1/deploys` with `authorization: Bearer <apiKey>`; fail-open.
+- Produces: `AngelaClient.recordDeploy(release: string, opts?: { environment?: string; deployedAt?: string | Date }): Promise<void>` — POSTs `{ release, environment?, deployed_at?, source: "sdk" }` to `${endpoint}/v1/deploys` with `authorization: Bearer <apiKey>`; fail-open.
 
 - [ ] **Step 1: Write the failing test**
 
-Create `~/Desktop/fin-integrity-node/test/deploy.test.ts`:
+Create `~/Desktop/angela-node/test/deploy.test.ts`:
 
 ```ts
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { FinIntegrityClient } from "../src/client.js";
+import { AngelaClient } from "../src/client.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -324,11 +324,11 @@ function stubFetch() {
 describe("recordDeploy", () => {
   it("POSTs the release to /v1/deploys with auth and source=sdk", async () => {
     const calls = stubFetch();
-    const fi = new FinIntegrityClient({ apiKey: "fi_sk_live_x", endpoint: "https://ingest.example.com" });
+    const fi = new AngelaClient({ apiKey: "ag_sk_live_x", endpoint: "https://ingest.example.com" });
     await fi.recordDeploy("v2.3.0", { environment: "production" });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe("https://ingest.example.com/v1/deploys");
-    expect((calls[0]!.init.headers as Record<string, string>)["authorization"]).toBe("Bearer fi_sk_live_x");
+    expect((calls[0]!.init.headers as Record<string, string>)["authorization"]).toBe("Bearer ag_sk_live_x");
     const body = JSON.parse(calls[0]!.init.body as string);
     expect(body).toMatchObject({ release: "v2.3.0", environment: "production", source: "sdk" });
   });
@@ -336,14 +336,14 @@ describe("recordDeploy", () => {
   it("never throws when the network fails (fail-open)", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down"); }));
     const errors: unknown[] = [];
-    const fi = new FinIntegrityClient({ apiKey: "fi_sk_live_x", onError: (e) => errors.push(e) });
+    const fi = new AngelaClient({ apiKey: "ag_sk_live_x", onError: (e) => errors.push(e) });
     await expect(fi.recordDeploy("v2.3.0")).resolves.toBeUndefined();
     expect(errors).toHaveLength(1);
   });
 
   it("ignores an unusable release without calling the network", async () => {
     const calls = stubFetch();
-    const fi = new FinIntegrityClient({ apiKey: "fi_sk_live_x" });
+    const fi = new AngelaClient({ apiKey: "ag_sk_live_x" });
     await fi.recordDeploy("   ");
     expect(calls).toHaveLength(0);
   });
@@ -352,12 +352,12 @@ describe("recordDeploy", () => {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `cd ~/Desktop/fin-integrity-node && npx vitest run test/deploy.test.ts`
+Run: `cd ~/Desktop/angela-node && npx vitest run test/deploy.test.ts`
 Expected: FAIL — `fi.recordDeploy is not a function`.
 
 - [ ] **Step 3: Implement `recordDeploy`**
 
-In `~/Desktop/fin-integrity-node/src/client.ts`, add a private helper and the public method inside the `FinIntegrityClient` class (place `recordDeploy` next to the public `processor`/`ledger` API, and `cleanReleaseLabel` near the bottom of the file as a module function):
+In `~/Desktop/angela-node/src/client.ts`, add a private helper and the public method inside the `AngelaClient` class (place `recordDeploy` next to the public `processor`/`ledger` API, and `cleanReleaseLabel` near the bottom of the file as a module function):
 
 ```ts
 // module-scope helper (bottom of file, next to other helpers)
@@ -391,7 +391,7 @@ async recordDeploy(
       headers: { "content-type": "application/json", authorization: `Bearer ${this.apiKey}` },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error(`fin-integrity: recordDeploy got ${res.status}`);
+    if (!res.ok) throw new Error(`angela: recordDeploy got ${res.status}`);
   } catch (err) {
     this.onError(err);  // fail-open
   }
@@ -402,13 +402,13 @@ async recordDeploy(
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `cd ~/Desktop/fin-integrity-node && npx vitest run test/deploy.test.ts && npm run typecheck`
+Run: `cd ~/Desktop/angela-node && npx vitest run test/deploy.test.ts && npm run typecheck`
 Expected: 3 passing tests; typecheck clean.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-cd ~/Desktop/fin-integrity-node
+cd ~/Desktop/angela-node
 git add src/client.ts test/deploy.test.ts
 git commit -m "feat: recordDeploy() sends a deploy marker for suspect-deploy attribution"
 ```
@@ -629,7 +629,7 @@ git commit -m "feat(reconcile): pure findSuspects deploy-anchored detection"
 - Test: `services/reconcile/src/suspect.test.ts` (add a mock-db wiring test)
 
 **Interfaces:**
-- Consumes: `findSuspects(...)` (Task 4); a Supabase-like `db` with `.from(table).select/insert/upsert/eq/gte/order` and `sendMail` from `@fin/shared`.
+- Consumes: `findSuspects(...)` (Task 4); a Supabase-like `db` with `.from(table).select/insert/upsert/eq/gte/order` and `sendMail` from `@angela/shared`.
 - Produces: `export async function detectSuspectDeploys(db, workspaceId, environment, now): Promise<void>` — loads recent deploys/incidents/events, upserts findings, and emails newly-detected suspects to the workspace's incident recipients (sets `notified_at`).
 
 - [ ] **Step 1: Write the failing test**
@@ -707,10 +707,10 @@ Expected: FAIL — `detectSuspectDeploys is not a function`.
 
 - [ ] **Step 3: Implement `detectSuspectDeploys`**
 
-Append to `services/reconcile/src/suspect.ts` (import `sendMail`, `log`, `toFinError` from `@fin/shared` at the top of the file):
+Append to `services/reconcile/src/suspect.ts` (import `sendMail`, `log`, `toFinError` from `@angela/shared` at the top of the file):
 
 ```ts
-import { sendMail, log, toFinError } from "@fin/shared";
+import { sendMail, log, toFinError } from "@angela/shared";
 
 /** Load recent data for one (workspace, environment), detect suspect deploys,
  *  persist them, and email newly-detected ones. Best-effort — a failure here
@@ -824,7 +824,7 @@ In `services/reconcile/src/handler.ts`, import at top: `import { detectSuspectDe
 
 - [ ] **Step 6: Typecheck, run all reconcile tests, commit**
 
-Run: `pnpm --filter @fin/reconcile typecheck && npx vitest run services/reconcile/src/`
+Run: `pnpm --filter @angela/reconcile typecheck && npx vitest run services/reconcile/src/`
 Expected: typecheck clean; `engine.test.ts` + `suspect.test.ts` all pass.
 
 ```bash
@@ -1034,7 +1034,7 @@ export default async function ReleasesPage({ searchParams }: { searchParams: { e
 
 - [ ] **Step 5: Typecheck, build, commit**
 
-Run: `pnpm --filter @fin/web typecheck && pnpm --filter @fin/web build 2>&1 | grep -E "error|/releases|✓ Compiled"`
+Run: `pnpm --filter @angela/web typecheck && pnpm --filter @angela/web build 2>&1 | grep -E "error|/releases|✓ Compiled"`
 Expected: typecheck clean; build shows `✓ Compiled successfully` and a `/releases` route.
 
 ```bash
@@ -1156,7 +1156,7 @@ Render `<SuspectCallouts suspects={suspects} canManage={canManage} />` immediate
 
 - [ ] **Step 5: Typecheck, build, commit**
 
-Run: `pnpm --filter @fin/web typecheck && pnpm --filter @fin/web build 2>&1 | grep -E "error|✓ Compiled"`
+Run: `pnpm --filter @angela/web typecheck && pnpm --filter @angela/web build 2>&1 | grep -E "error|✓ Compiled"`
 Expected: typecheck clean; `✓ Compiled successfully`.
 
 ```bash
@@ -1177,7 +1177,7 @@ Expected: migrations through `0022` applied.
 
 - [ ] **Step 2: Seed a deploy + a post-deploy spike, run reconcile**
 
-Insert (via psql) a workspace, a `deploys` row 2 days ago, ~40 `financial_events` before and after with matching `ledger_entries` except a spike of ~20 unmatched `payment` events after the deploy (so reconcile opens `payment_missing_ledger` incidents), then run `pnpm --filter @fin/reconcile once <workspaceId> production`.
+Insert (via psql) a workspace, a `deploys` row 2 days ago, ~40 `financial_events` before and after with matching `ledger_entries` except a spike of ~20 unmatched `payment` events after the deploy (so reconcile opens `payment_missing_ledger` incidents), then run `pnpm --filter @angela/reconcile once <workspaceId> production`.
 Expected: the run opens ~20 incidents; a `suspect_deploys` row appears:
 ```bash
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "select release, incident_type, before_rate, after_rate, incident_count, impact from suspect_deploys sd join deploys d on d.id=sd.deploy_id;"
@@ -1186,7 +1186,7 @@ Expected: one row, `incident_type=payment_missing_ledger`, `after_rate` ≫ `bef
 
 - [ ] **Step 3: Verify the UI**
 
-Run the web app (`pnpm --filter @fin/web dev`), sign in, open `/releases` in the `production` env.
+Run the web app (`pnpm --filter @angela/web dev`), sign in, open `/releases` in the `production` env.
 Expected: the deploy is listed with health; a suspect callout shows the release, the jump, count, and $; Dismiss hides it; the Overview page shows the banner.
 
 - [ ] **Step 4: Verify the ingest + SDK path**
@@ -1196,7 +1196,7 @@ Expected: `{"id":"…"}`; the marker appears on `/releases`.
 
 - [ ] **Step 5: Full test sweep**
 
-Run: `pnpm -r typecheck && npx vitest run services/ingest services/reconcile && (cd ~/Desktop/fin-integrity-node && npx vitest run)`
+Run: `pnpm -r typecheck && npx vitest run services/ingest services/reconcile && (cd ~/Desktop/angela-node && npx vitest run)`
 Expected: all green.
 
 ---

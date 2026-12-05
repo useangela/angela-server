@@ -42,7 +42,7 @@ export default async function DevelopersPage({
     .eq("workspace_id", ws.id)
     .order("created_at", { ascending: false });
   const rows = (data ?? []) as ApiKeyRow[];
-  const newKey = cookies().get("fi_new_key")?.value;
+  const newKey = cookies().get("ag_new_key")?.value;
 
   // Highlight every stack server-side once; the tabs then switch instantly.
   const stacks = await Promise.all(
@@ -59,7 +59,7 @@ export default async function DevelopersPage({
       <div className="page-head">
         <div>
           <h1>Developers</h1>
-          <div className="sub">API keys and the fin·integrity SDK — reconciliation-as-you-code</div>
+          <div className="sub">API keys and the Angela SDK — reconciliation-as-you-code</div>
         </div>
         {manage && <CreateKey />}
       </div>
@@ -117,10 +117,10 @@ export default async function DevelopersPage({
         <IntegrationGuide stacks={stacks} />
 
         <p className="muted small" style={{ marginTop: 14 }}>
-          Set <code className="idcode">FIN_INTEGRITY_KEY</code> to a key above.
+          Set <code className="idcode">ANGELA_KEY</code> to a key above.
           Point <code className="idcode">endpoint</code> at your ingest URL
           (locally <code className="idcode">http://localhost:3005</code>). Full docs:{" "}
-          <a href="https://hatemsaadallah.github.io/fin-integrity-docs/" target="_blank" rel="noreferrer">fin-integrity docs</a>.
+          <a href="https://hatemsaadallah.github.io/angela-docs/" target="_blank" rel="noreferrer">angela docs</a>.
         </p>
       </div>
     </>

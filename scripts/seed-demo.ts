@@ -1,7 +1,7 @@
 // Seed demo merchants (auth users + workspace + Stripe connection + sample data
 // + reconciliation incidents) for local testing. Idempotent: re-running resets
 // each merchant's data. Usage: pnpm tsx scripts/seed-demo.ts
-import { getDb, loadDotenv } from "@fin/shared";
+import { getDb, loadDotenv } from "@angela/shared";
 import { handler as reconcile } from "../services/reconcile/src/handler.js";
 
 loadDotenv();

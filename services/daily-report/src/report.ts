@@ -1,4 +1,4 @@
-import { getDb, minorToDisplay } from "@fin/shared";
+import { getDb, minorToDisplay } from "@angela/shared";
 
 export interface ReportData {
   workspaceName: string;

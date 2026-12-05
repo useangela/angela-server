@@ -10,7 +10,7 @@ import {
   loadDotenv,
   log,
   toFinError,
-} from "@fin/shared";
+} from "@angela/shared";
 import { handler } from "./handler.js";
 
 loadDotenv();

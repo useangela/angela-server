@@ -1,6 +1,6 @@
 // Generate + store a PUBLISHABLE ingest key (for the browser SDK). Prints plaintext.
 // Usage: pnpm tsx scripts/gen-pk.ts <workspace_id> [test|live]
-import { loadDotenv, getDb, generateApiKey } from "@fin/shared";
+import { loadDotenv, getDb, generateApiKey } from "@angela/shared";
 
 loadDotenv();
 const wsId = process.argv[2];

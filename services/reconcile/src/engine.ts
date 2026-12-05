@@ -4,14 +4,14 @@ import {
   dedupeKey,
   SEVERITY_BY_TYPE,
   minorToDisplay,
-} from "@fin/shared";
+} from "@angela/shared";
 import type {
   FinancialEvent,
   LedgerEntry,
   Subscription,
   IncidentType,
   IncidentSeverity,
-} from "@fin/shared";
+} from "@angela/shared";
 
 export interface NewIncident {
   type: IncidentType;

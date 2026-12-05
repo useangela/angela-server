@@ -3,7 +3,7 @@
 //   order_10432                     bare terms fuzzy-match ids/references
 //   type:payment status:succeeded   field filters
 //   amount:>5000  amount:<=99       integer MINOR units, with an operator
-//   trace:fi_txn_abc  ref:order_    prefix/substring match
+//   trace:ag_txn_abc  ref:order_    prefix/substring match
 //   severity:high incident:amount_mismatch
 //   before:2026-07-01 after:2026-06-01
 //   reconciled:true

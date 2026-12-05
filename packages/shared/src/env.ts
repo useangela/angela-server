@@ -42,7 +42,7 @@ const EnvSchema = z.object({
 
   // Daily report (email via Resend). Unset RESEND_API_KEY => mock mode (writes PDF locally).
   RESEND_API_KEY: z.string().optional(),
-  REPORT_FROM: z.string().default("fin-integrity <reports@fin-integrity.test>"),
+  REPORT_FROM: z.string().default("angela <reports@angela.test>"),
   REPORT_CRON: z.string().default("0 8 * * *"),
   REPORT_OUT_DIR: z.string().default("./out"),
 

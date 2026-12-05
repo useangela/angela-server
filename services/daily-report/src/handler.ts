@@ -1,4 +1,4 @@
-import { getDb, log, newId, runWithContext, addContext, fromPostgrestError } from "@fin/shared";
+import { getDb, log, newId, runWithContext, addContext, fromPostgrestError } from "@angela/shared";
 import { buildReportData } from "./report.js";
 import { generatePdf } from "./pdf.js";
 import { sendReport } from "./email.js";

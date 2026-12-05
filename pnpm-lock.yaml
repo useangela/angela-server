@@ -8,7 +8,7 @@ importers:
 
   .:
     devDependencies:
-      '@fin/shared':
+      '@angela/shared':
         specifier: workspace:*
         version: link:packages/shared
       '@types/aws-lambda':
@@ -84,7 +84,7 @@ importers:
 
   services/daily-report:
     dependencies:
-      '@fin/shared':
+      '@angela/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       node-cron:
@@ -103,13 +103,13 @@ importers:
 
   services/ingest:
     dependencies:
-      '@fin/shared':
+      '@angela/shared':
         specifier: workspace:*
         version: link:../../packages/shared
 
   services/ledger-import:
     dependencies:
-      '@fin/shared':
+      '@angela/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       csv-parse:
@@ -118,13 +118,13 @@ importers:
 
   services/normalize-event:
     dependencies:
-      '@fin/shared':
+      '@angela/shared':
         specifier: workspace:*
         version: link:../../packages/shared
 
   services/reconcile:
     dependencies:
-      '@fin/shared':
+      '@angela/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       node-cron:
@@ -137,7 +137,7 @@ importers:
 
   services/webhook-ingest:
     dependencies:
-      '@fin/shared':
+      '@angela/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       stripe:

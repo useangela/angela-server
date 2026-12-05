@@ -1,7 +1,7 @@
 // Integration snippets per stack, mirroring the published SDKs.
 //
 // DUPLICATION WARNING: these snippets are a second copy of code that also lives
-// in the docs site (fin-integrity-docs) — node.md, python.md, express.md,
+// in the docs site (angela-docs) — node.md, python.md, express.md,
 // medusa.md, django.md, fastapi.md, nestjs.md and guide/disputes-and-subscriptions.md.
 // There is no mechanism keeping the two in sync, so they drift silently and a
 // reader of one never learns the other disagrees. Any change to an SDK's public
@@ -21,15 +21,15 @@ export const STACKS: Stack[] = [
     id: "node",
     label: "Node.js",
     lang: "ts",
-    install: "npm install @fin-integrity/node stripe",
+    install: "npm install @useangela/node stripe",
     code: `import Stripe from "stripe";
-import { init, instrumentStripe } from "@fin-integrity/node";
+import { init, instrumentStripe } from "@useangela/node";
 
 const fi = init({
-  apiKey: process.env.FIN_INTEGRITY_KEY,
+  apiKey: process.env.ANGELA_KEY,
   // The SDK never throws into your money path — this is its only way to tell
   // you something failed, including events ingest rejected inside a 2xx batch.
-  onError: (err) => logger.error({ err }, "fin-integrity"),
+  onError: (err) => logger.error({ err }, "angela"),
 });
 
 // 1) processor side — wrap your Stripe client and it's captured automatically
@@ -87,15 +87,15 @@ await fi.flush(); // in serverless, drain before the function returns`,
     id: "express",
     label: "Express",
     lang: "ts",
-    install: "npm install @fin-integrity/node @fin-integrity/express stripe",
+    install: "npm install @useangela/node @useangela/express stripe",
     code: `import express from "express";
 import Stripe from "stripe";
-import { init } from "@fin-integrity/node";
-import { stripeWebhookHandler, flushOnResponse } from "@fin-integrity/express";
+import { init } from "@useangela/node";
+import { stripeWebhookHandler, flushOnResponse } from "@useangela/express";
 
 const fi = init({
-  apiKey: process.env.FIN_INTEGRITY_KEY,
-  onError: (err) => logger.error({ err }, "fin-integrity"), // rejections land here
+  apiKey: process.env.ANGELA_KEY,
+  onError: (err) => logger.error({ err }, "angela"), // rejections land here
 });
 const stripe = new Stripe(process.env.STRIPE_KEY);
 const app = express();
@@ -127,15 +127,15 @@ app.post("/checkout", async (req, res) => {
     id: "nestjs",
     label: "NestJS",
     lang: "ts",
-    install: "npm install @fin-integrity/node @fin-integrity/nestjs",
+    install: "npm install @useangela/node @useangela/nestjs",
     code: `import { Module, Controller, Post, Body } from "@nestjs/common";
-import { FinIntegrityModule } from "@fin-integrity/nestjs";
-import { FinIntegrityClient } from "@fin-integrity/node";
+import { AngelaModule } from "@useangela/nestjs";
+import { AngelaClient } from "@useangela/node";
 
 @Module({
   imports: [
-    // global — inject FinIntegrityClient anywhere without re-importing
-    FinIntegrityModule.forRoot({ apiKey: process.env.FIN_INTEGRITY_KEY }),
+    // global — inject AngelaClient anywhere without re-importing
+    AngelaModule.forRoot({ apiKey: process.env.ANGELA_KEY }),
   ],
   controllers: [CheckoutController],
 })
@@ -143,7 +143,7 @@ export class AppModule {}
 
 @Controller("checkout")
 export class CheckoutController {
-  constructor(private readonly fi: FinIntegrityClient) {}
+  constructor(private readonly fi: AngelaClient) {}
 
   @Post()
   async create(@Body() body: { reference: string; amountMinor: number; currency: string }) {
@@ -180,18 +180,18 @@ export class CheckoutController {
     id: "medusa",
     label: "Medusa",
     lang: "ts",
-    install: "npm install @fin-integrity/node @fin-integrity/medusa",
-    code: `// src/subscribers/fin-integrity.ts
-import { init } from "@fin-integrity/node";
+    install: "npm install @useangela/node @useangela/medusa",
+    code: `// src/subscribers/angela.ts
+import { init } from "@useangela/node";
 import {
   captureMedusaPayment,
   captureMedusaRefund,
   captureMedusaDispute,
   captureMedusaSubscription,
-} from "@fin-integrity/medusa";
+} from "@useangela/medusa";
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework";
 
-const fi = init({ apiKey: process.env.FIN_INTEGRITY_KEY });
+const fi = init({ apiKey: process.env.ANGELA_KEY });
 
 export default async function paymentHandler({ event, container }: SubscriberArgs<{ id: string }>) {
   const payment = await container
@@ -237,23 +237,23 @@ export const config: SubscriberConfig = { event: ["payment.captured", "refund.cr
     id: "python",
     label: "Python",
     lang: "python",
-    install: "pip install fin-integrity",
+    install: "pip install angela",
     code: `import os
 from datetime import datetime, timezone
-from fin_integrity import init, RejectedEventsError
+from angela import init, RejectedEventsError
 
 
 def on_error(err):
     # The SDK never raises into your money path — this is its only way to tell
     # you something failed, including events ingest rejected inside a 2xx batch.
     if isinstance(err, RejectedEventsError):
-        logger.error("fin-integrity rejected %d/%d events: %s",
+        logger.error("angela rejected %d/%d events: %s",
                      len(err.rejected), err.batch_size, err)
     else:
-        logger.error("fin-integrity: %s", err)
+        logger.error("angela: %s", err)
 
 
-fi = init(api_key=os.environ["FIN_INTEGRITY_KEY"], on_error=on_error)
+fi = init(api_key=os.environ["ANGELA_KEY"], on_error=on_error)
 
 # 1) processor side — what actually moved
 fi.processor.record(
@@ -317,25 +317,25 @@ fi.flush()  # short-lived script: send before exit`,
     id: "django",
     label: "Django",
     lang: "python",
-    install: "pip install fin-integrity-django",
+    install: "pip install angela-django",
     code: `# settings.py
 INSTALLED_APPS = [
     # …
-    "fin_integrity_django",
+    "angela_django",
 ]
 
-FIN_INTEGRITY = {"api_key": os.environ["FIN_INTEGRITY_KEY"]}
+ANGELA = {"api_key": os.environ["ANGELA_KEY"]}
 STRIPE_WEBHOOK_SECRET = os.environ["STRIPE_WEBHOOK_SECRET"]
 
 # urls.py — records processor payments, refunds, disputes and subscriptions
 # automatically, including the subscription_id tag on invoice.paid renewals.
 from django.urls import path
-from fin_integrity_django.views import stripe_webhook
+from angela_django.views import stripe_webhook
 
 urlpatterns = [path("webhooks/stripe/", stripe_webhook)]
 
 # anywhere you post to your books
-from fin_integrity_django import get_client
+from angela_django import get_client
 
 get_client().ledger.record(
     type="payment",
@@ -349,17 +349,17 @@ get_client().ledger.record(
     id: "fastapi",
     label: "FastAPI",
     lang: "python",
-    install: "pip install fin-integrity-fastapi",
+    install: "pip install angela-fastapi",
     code: `import os
 from fastapi import FastAPI
-from fin_integrity_fastapi import (
+from angela_fastapi import (
     create_stripe_webhook_router,
-    finintegrity_lifespan,
+    angela_lifespan,
     get_client,
 )
 
 app = FastAPI(
-    lifespan=finintegrity_lifespan(api_key=os.environ["FIN_INTEGRITY_KEY"]),
+    lifespan=angela_lifespan(api_key=os.environ["ANGELA_KEY"]),
 )
 
 # records processor payments, refunds, disputes and subscriptions at
@@ -384,11 +384,11 @@ def checkout(reference: str, amount_minor: int, currency: str):
     id: "browser",
     label: "Browser",
     lang: "ts",
-    install: "npm install @fin-integrity/browser",
-    code: `import { init } from "@fin-integrity/browser";
+    install: "npm install @useangela/browser",
+    code: `import { init } from "@useangela/browser";
 
-// A PUBLISHABLE key (fi_pk_…) — safe to ship in client code.
-const fi = init({ publicKey: "fi_pk_test_…" });
+// A PUBLISHABLE key (ag_pk_…) — safe to ship in client code.
+const fi = init({ publicKey: "ag_pk_test_…" });
 
 // 1) start a traced checkout and keep the trace id
 const traceId = fi.startCheckout({ reference: "order_10432" });

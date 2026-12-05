@@ -23,4 +23,4 @@ RUN pnpm install
 COPY . .
 
 # Overridden per-service in docker-compose.yml.
-CMD ["pnpm", "--filter", "@fin/webhook-ingest", "start"]
+CMD ["pnpm", "--filter", "@angela/webhook-ingest", "start"]

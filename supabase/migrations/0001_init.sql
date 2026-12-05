@@ -1,5 +1,5 @@
 -- ===========================================================================
--- fin-integrity-mvp — core schema
+-- angela-server — core schema
 -- Money is ALWAYS integer minor units (amount_minor BIGINT) + lowercase
 -- currency. Never floats. Every tenant table carries workspace_id
 -- (v1 hardcodes one row; column exists for forward-compat). No RLS in v1 —

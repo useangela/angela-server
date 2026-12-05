@@ -1,4 +1,4 @@
-import type { FinancialEventStatus, FinancialEventType } from "@fin/shared";
+import type { FinancialEventStatus, FinancialEventType } from "@angela/shared";
 
 export interface CanonicalRow {
   event_type: FinancialEventType;

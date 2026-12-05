@@ -1,5 +1,5 @@
 {
-  "name": "@fin/daily-report",
+  "name": "@angela/daily-report",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fin/shared": "workspace:*",
+    "@angela/shared": "workspace:*",
     "node-cron": "^3.0.3",
     "pdfkit": "^0.15.1"
   },

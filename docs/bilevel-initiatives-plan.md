@@ -1,10 +1,10 @@
-# Bilevel Autoresearch → fin-integrity: grounded implementation plan
+# Bilevel Autoresearch → angela: grounded implementation plan
 
 Turning the research initiatives into concrete work **against the code as actually written** (verified file:line references, not the research agents' assumptions). See [`bilevel-autoresearch-research.md`](./bilevel-autoresearch-research.md) for the source synthesis.
 
 ## The correction that reorders everything
 
-The research assumed fin-integrity already has analyst **dispositions** (true-positive / false-positive / duplicate) as ground truth. **It does not.** Verified:
+The research assumed angela already has analyst **dispositions** (true-positive / false-positive / duplicate) as ground truth. **It does not.** Verified:
 
 - `incident_status` enum is `('open','resolved','reopened','ignored')` — no true/false-positive label. (`supabase/migrations/0001_init.sql:34`)
 - `resolved` is set **automatically** by the engine's auto-resolve — any open incident not re-emitted this run is flipped to `resolved` (`services/reconcile/src/handler.ts` ~L128–139). So `resolved` means "the data stopped triggering the rule," **not** "a human confirmed it was real."
@@ -37,7 +37,7 @@ The one big enabler, also verified: **`reconcile()` is pure** — `events, ledge
 **Plan.**
 1. `services/reconcile/src/shadow.ts`: load a workspace's historical `financial_events` + `ledger_entries` (read-only), run `reconcile()` with a **candidate** `EngineOptions`/comparator, and diff the produced incidents against the **labeled** set from 0a.
 2. Metrics module: precision, recall, and false-positive rate **per rule type**, plus MTTR proxy, scored on a **frozen holdout** of labeled incidents (never the set the candidate was tuned on).
-3. CLI: `pnpm --filter @fin/reconcile shadow <workspaceId> --variant <name>` prints a metrics table and a diff (new FPs introduced / true incidents lost).
+3. CLI: `pnpm --filter @angela/reconcile shadow <workspaceId> --variant <name>` prints a metrics table and a diff (new FPs introduced / true incidents lost).
 4. Wire it so any change to the engine can be evaluated *before* it touches the live `incidents` table.
 
 **Level:** mechanism-enabling infrastructure. **Gate:** itself the gate for 1–3. **Effort:** ~1–2 days. **Payoff:** replaces the paper's fatal efficacy-blind `IMPORT_OK` gate with an honest, ground-truth fitness function — the single most important lesson from the critique.
@@ -102,7 +102,7 @@ The one big enabler, also verified: **`reconcile()` is pure** — `events, ledge
 
 ## Initiative 5 — Docs freshness as a drift-detecting evaluator
 
-**Current state.** VitePress docs (`fin-integrity-docs`) with many hand-written code snippets. No mechanism keeps them in sync with the SDK builds.
+**Current state.** VitePress docs (`angela-docs`) with many hand-written code snippets. No mechanism keeps them in sync with the SDK builds.
 
 **Plan.**
 1. Evaluator that extracts every code snippet + API claim from the `.md` files, type-checks/executes them against the current SDK build **in CI**, and files a drift incident + proposed patch.

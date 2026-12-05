@@ -15,7 +15,7 @@ const display = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: "fin-integrity — incidents",
+  title: "angela — incidents",
   description: "Payments ↔ ledger reconciliation incidents",
 };
 

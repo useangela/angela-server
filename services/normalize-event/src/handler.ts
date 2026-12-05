@@ -9,7 +9,7 @@ import {
   toFinError,
   InternalError,
   type NormalizeMessageV1,
-} from "@fin/shared";
+} from "@angela/shared";
 import { normalizeStripeEvent } from "./normalize.js";
 
 // SQS consumer. One raw Stripe event -> one canonical financial_events row.
